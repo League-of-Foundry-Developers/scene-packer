@@ -1,0 +1,51 @@
+_id: 9uxj0T3z1vTUNkVx
+name: Packing a scene that contains a Quick Encounter
+folder: null
+sort: 0
+flags:
+  core:
+    sourceId: JournalEntry.SWRFeKvdoUS2Kc4i
+pages:
+  - name: Packing a scene that contains a Quick Encounter
+    type: text
+    title:
+      show: false
+      level: 1
+    text:
+      format: 1
+      content: "<h1>How to</h1>\n<p>The following are the steps to take to correctly pack a scene that contains <a href=\"https://foundryvtt.com/packages/quick-encounters\" target=\"_blank\" rel=\"noopener\">Quick Encounter</a> data.</p>\n<p>These steps assume that you are familiar with how to use Scene Packer. See @Compendium[scene-packer.journals.5H4wVwtnrbhZE8Ko]{Usage as a Content Creator}.</p>\n<ol>\n<li>Create your Scene as you normally would.</li>\n<li>Import your monsters/enemies from a compendium pack into your world (e.g. Monsters (SRD) (dnd5e)) or create your NPC actors manually in your world.</li>\n<li>Drag your monsters/enemies onto your scene, placing them appropriately.</li>\n<li>Follow the <a href=\"https://foundryvtt.com/packages/quick-encounters\" target=\"_blank\" rel=\"noopener\">Quick Encounter</a> steps to create your quick encounter.\n<ul>\n<li>For example, select all monsters/enemies on the scene and click on the Quick Encounters button in the sidebar.</li>\n</ul>\n</li>\n<li>You should now have a Journal Pin on the map, and the monsters/enemies should have disappeared.</li>\n<li>Export the monsters/enemies to your module's Actor compendium.\n<ul>\n<li>The actor compendium you export to must be one that is referenced as one of the <code>creaturePacks</code> in your module's javascript initialisation code. See @Compendium[scene-packer.journals.d1ZkWfANsQYKSuty]{Example module javascript}.</li>\n</ul>\n</li>\n<li>Export the Journal entry/entries created by Quick Encounter to your module's Journal compendium.\n<ul>\n<li>The journal compendium you export to must be one that is referenced as one of the <code>journalPacks</code> in your module's javascript initialisation code. See @Compendium[scene-packer.journals.d1ZkWfANsQYKSuty]{Example module javascript}.</li>\n</ul>\n</li>\n<li>Run the @Compendium[scene-packer.macros.IeiuU5QSNgwJygTL]{Relink compendium journal entries}\_macro to update the references within the Quick Encounter journal/s.</li>\n<li>Right click on your Scene in the sidebar and choose \"Pack Scene Data\"</li>\n<li>Export your Scene to your module's Scene compendium.</li>\n</ol>"
+    _stats:
+      coreVersion: '12.343'
+      systemId: null
+      systemVersion: null
+      createdTime: null
+      modifiedTime: null
+      lastModifiedBy: null
+      compendiumSource: null
+      duplicateSource: null
+    _id: PPYWAdOybkqjEGja
+    system: {}
+    image: {}
+    video:
+      controls: true
+      volume: 0.5
+    src: null
+    sort: 0
+    ownership:
+      default: -1
+    flags: {}
+    _key: '!journal.pages!9uxj0T3z1vTUNkVx.PPYWAdOybkqjEGja'
+_stats:
+  coreVersion: '12.343'
+  systemId: null
+  systemVersion: null
+  createdTime: null
+  modifiedTime: null
+  lastModifiedBy: null
+  compendiumSource: null
+  duplicateSource: null
+ownership:
+  default: 0
+  Rt2brfVFebtCuVnc: 3
+_key: '!journal!9uxj0T3z1vTUNkVx'
+categories: []

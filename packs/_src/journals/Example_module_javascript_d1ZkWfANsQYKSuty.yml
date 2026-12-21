@@ -1,0 +1,152 @@
+_id: d1ZkWfANsQYKSuty
+name: Example module javascript
+folder: null
+sort: 0
+flags:
+  core:
+    sourceId: JournalEntry.8xXIOgLTdW6BINJr
+pages:
+  - name: Example module javascript
+    type: text
+    title:
+      show: false
+      level: 1
+    text:
+      format: 1
+      content: >-
+        <p>The following is an example of the javascript that you would put into
+        your module, adjusting names as appropriate.</p>
+
+        <hr />
+
+        <pre><code>(() =&gt; {
+          const adventureName = 'Example Scene Packer';
+          const moduleName = 'example-scene-packer';
+
+          /**
+           * welcomeJournal (if set) will automatically be imported and opened after the first activation of a
+           * scene imported from the module compendium.
+           * The name here corresponds to a Journal entry in your compendium and must match exactly (it is case
+           * sensitive).
+           * Set to the following to disable:
+           *   const welcomeJournal = '';
+           */
+          const welcomeJournal = 'Introduction';
+          /**
+           * additionalJournals will automatically be imported. This is a list of Journals by name that should
+           * also be imported.
+           * Set to the following to disable:
+           *   const additionalJournals = [];
+           */
+          const additionalJournals = ['Credits'];
+          /**
+           * additionalMacros will automatically be imported. Each name must match exactly and are case sensitive.
+           * Set to the following to disable:
+           *   const additionalMacros = [];
+           */
+          const additionalMacros = ['Example Macro'];
+          /**
+           * creaturePacks is a list of compendium packs to look in for Actors by name (in prioritised order).
+           * If the creature is not found in the first pack, it will search through each subsequent pack.
+           * The first entry here assumes that you have an Actor pack in your module with the "name" of "actors".
+           * The second entry here lists the DnD5e SRD Monsters compendium that comes with the DnD5e system. Feel
+           * free to delete the 'dnd5e.monsters' reference if you want, or swapping it to any other system compendium
+           * reference.
+           * Set to the following to disable:
+           *   const creaturePacks = [];
+           */
+          const creaturePacks = [`${moduleName}.actors`, 'dnd5e.monsters'];
+          /**
+           * journalPacks is a list of compendium packs to look in for Journals by name (in prioritised order).
+           * The first entry here assumes that you have a Journal pack in your module with the "name" of "journals".
+           * Set to the following to disable:
+           *   const journalPacks = [];
+           */
+          const journalPacks = [`${moduleName}.journals`];
+          /**
+           * macroPacks is a list of compendium packs to look in for Macros by name (in prioritised order).
+           * The first entry here assumes that you have a Macro pack in your module with the "name" of "macros".
+           * Set to the following to disable:
+           *   const macroPacks = [];
+           */
+          const macroPacks = [`${moduleName}.macros`];
+          /**
+           * playlistPacks is a list of compendium packs to look in for Playlists by name (in prioritised order).
+           * The first entry here assumes that you have a Playlist pack in your module with the "name" of "playlists".
+           * Set to the following to disable:
+           *   const playlistPacks = [];
+           */
+          const playlistPacks = [`${moduleName}.playlists`];<br />  /**
+           * additionalModulePacks is a list of modules whose compendium packs can be looked in for entities by name (in prioritised order).
+           * Enter just the "name" of the module/s you want to be considered.
+           * For example, if you wanted to allow the packs from
+           * the [Free Loot Tavern's Magic Item Vault]{@link https://foundryvtt.com/packages/free-loot-tavern-compendium}
+           * and [Dynamic Active Effects SRD]{@link https://foundryvtt.com/packages/Dynamic-Effects-SRD}<br />   * modules to be searchable:
+           *   const playlistPacks = ['free-loot-tavern-compendium', 'Dynamic-Effects-SRD'];
+           * Set to the following to disable:
+           *   const additionalModulePacks = [];
+           */
+          const additionalModulePacks = ['dnd5e'];
+          /**
+           * ignoredCompendiumPacks is a list of compendium packs to ignore when "importing all" content.
+           * Content from this pack will still be imported if it is directly referenced by another entity.
+           *
+           * The value to use is the "name" of the pack as defined in the module.json file.
+           * Only packs from the active module can be ignored and the id of the module should not be provided.
+           * 
+           * For example, if you wanted to ignore the "mymoduleid.prefabs" pack:
+           *   const ignoredCompendiumPacks = ['prefabs'];
+           */
+          const ignoredCompendiumPacks = [];
+
+          Hooks.once('scenePackerReady', ScenePacker =&gt; {
+            // Initialise the Scene Packer with your adventure name and module name
+            let packer = ScenePacker.Initialise({
+              adventureName,
+              moduleName,
+              creaturePacks,
+              journalPacks,
+              macroPacks,
+              playlistPacks,<br />      additionalModulePacks,
+              welcomeJournal,
+              additionalJournals,
+              additionalMacros,
+              allowImportPrompts: true, // Set to false if you don't want the initial popup
+            });
+          });
+        })();</code></pre>
+    _stats:
+      coreVersion: '12.343'
+      systemId: null
+      systemVersion: null
+      createdTime: null
+      modifiedTime: null
+      lastModifiedBy: null
+      compendiumSource: null
+      duplicateSource: null
+    _id: gL5O7JcL9fmSAyXf
+    system: {}
+    image: {}
+    video:
+      controls: true
+      volume: 0.5
+    src: null
+    sort: 0
+    ownership:
+      default: -1
+    flags: {}
+    _key: '!journal.pages!d1ZkWfANsQYKSuty.gL5O7JcL9fmSAyXf'
+_stats:
+  coreVersion: '12.343'
+  systemId: null
+  systemVersion: null
+  createdTime: null
+  modifiedTime: null
+  lastModifiedBy: null
+  compendiumSource: null
+  duplicateSource: null
+ownership:
+  default: 0
+  Ajg91HDqjNrrkzqL: 3
+_key: '!journal!d1ZkWfANsQYKSuty'
+categories: []

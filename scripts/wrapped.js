@@ -33,7 +33,7 @@ Hooks.once('setup', function () {
 
         const newFlags = {};
         newFlags[CONSTANTS.MODULE_NAME] = {sourceId: this.uuid};
-        const defaultPermission = this?.ownership?.default ?? this?.data?.permission?.default;
+        const defaultPermission = this?.ownership?.default;
         if (defaultPermission) {
           newFlags[CONSTANTS.MODULE_NAME][ScenePacker.FLAGS_DEFAULT_PERMISSION] = defaultPermission;
         }
@@ -53,11 +53,7 @@ Hooks.once('setup', function () {
     Hooks.on(`preCreate${type}`, (entity, createData) => {
       const newFlags = {};
       newFlags[CONSTANTS.MODULE_NAME] = {hash: Hash.SHA1(entity)};
-      if (CONSTANTS.IsV10orNewer()) {
-        entity.updateSource({flags: newFlags});
-      } else {
-        entity.data.update({flags: newFlags});
-      }
+      entity.updateSource({flags: newFlags});
     });
   }
 
@@ -89,13 +85,8 @@ Hooks.once('setup', function () {
           const callback = m => m.find(e => e.name === 'Clean up #[CF_tempEntity] entries')?.execute();
           game.packs.get('scene-packer.macros').getDocuments().then(callback);
         };
-        // The V1 Dialog is deprecated in v13, and removed in v16.
-        const DialogV2 = foundry.applications?.api?.DialogV2;
-        if (DialogV2) {
-          DialogV2.confirm({window: {title}, content}).then(confirmed => confirmed && cleanUp());
-        } else {
-          Dialog.confirm({title, content, yes: cleanUp});
-        }
+        foundry.applications.api.DialogV2.confirm({window: {title}, content, rejectClose: false})
+          .then(confirmed => confirmed && cleanUp());
       }
       return data;
     },

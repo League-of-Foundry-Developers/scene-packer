@@ -1,4 +1,3 @@
-import {CONSTANTS} from './constants.js';
 
 /**
  * Report on the performance of the current scene.
@@ -30,31 +29,25 @@ export default class Report {
         output += `  ${k2}: ${v2}\n`;
       }
     }
-    const d = new Dialog({
-      title: game.i18n.localize('SCENE-PACKER.performance-report.title'),
-      content: `<textarea readonly style="height: 500px" type="text" id="debugmacro">${output}</textarea>`,
-      buttons: {
-        copy: {
-          icon: '<i class="fas fa-copy"></i>',
-          label: game.i18n.localize('SCENE-PACKER.performance-report.copy'),
-          callback: () => {
-            $('#debugmacro').select();
-            document.execCommand('copy');
-          },
+    new foundry.applications.api.DialogV2({
+      window: {title: 'SCENE-PACKER.performance-report.title'},
+      position: {width: 600},
+      content: `<textarea readonly style="height: 500px" id="debugmacro">${output}</textarea>`,
+      buttons: [
+        {
+          action: 'copy',
+          icon: 'fas fa-copy',
+          label: 'SCENE-PACKER.performance-report.copy',
+          callback: () => game.clipboard.copyPlainText(output),
         },
-        close: {
-          icon: '<i class="fas fa-times"></i>',
-          label: game.i18n.localize('SCENE-PACKER.performance-report.close'),
+        {
+          action: 'close',
+          icon: 'fas fa-times',
+          label: 'SCENE-PACKER.performance-report.close',
+          default: true,
         },
-      },
-      default: 'close',
-      close: () => {
-      },
-    });
-
-    d.options.width = 600;
-    d.position.width = 600;
-    d.render(true);
+      ],
+    }).render({force: true});
   }
 
   /**
@@ -63,8 +56,8 @@ export default class Report {
    */
   static GetCoreDetails() {
     return {
-      Foundry: CONSTANTS.Version(),
-      System: `${game.system.id} version ${game.system.version || game.system.data.version}`,
+      Foundry: game.version,
+      System: `${game.system.id} version ${game.system.version}`,
     };
   }
 
@@ -89,18 +82,22 @@ export default class Report {
       }
     }
 
+    // v14 draws each level's images as separate meshes, named "Level.<id>.background" etc.
+    const levelMeshes = canvas.primary?.levelTextures;
+    const mesh = type => levelMeshes ? levelMeshes.find(m => m.name?.endsWith(`.${type}`)) : canvas.primary?.[type];
+    const size = type => `${mesh(type)?.texture?.width || 0} x ${mesh(type)?.texture?.height || 0}`;
     return {
       Name: canvas.scene?.name,
       Walls: canvas.walls?.placeables?.length,
       Lights: canvas.lighting?.placeables?.length,
       Tokens: canvas.tokens?.placeables?.length,
-      Tiles: canvas.background?.placeables?.length,
+      Tiles: canvas.tiles?.placeables?.length,
       Sounds: canvas.sounds?.placeables?.length,
       Drawings: canvas.drawings?.placeables?.length,
       Notes: canvas.notes?.placeables?.length,
       Dimensions: `${canvas.dimensions?.width} x ${canvas.dimensions?.height}`,
-      Background: `${canvas.background?.bg?.texture?.width} x ${canvas.background?.bg?.texture?.height}`,
-      Foreground: `${canvas.foreground?.img?.texture?.width || 0} x ${canvas.foreground?.img?.texture?.height || 0}`,
+      Background: size('background'),
+      Foreground: size('foreground'),
     };
   }
 

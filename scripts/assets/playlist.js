@@ -1,6 +1,5 @@
 import { AssetData } from './data.js';
 import AssetReport from '../asset-report.js';
-import { CONSTANTS } from '../constants.js';
 
 /**
  * Extract assets from the given playlist
@@ -8,7 +7,7 @@ import { CONSTANTS } from '../constants.js';
  * @param {Set<string>} selectedSounds - The sounds in the playlist.
  * @return {AssetData}
  */
-export async function ExtractPlaylistAssets(playlist, selectedSounds) {
+export async function ExtractPlaylistAssets(playlist, selectedSounds = new Set()) {
   const data = new AssetData({
     id: playlist?.id || '',
     name: playlist?.name || '',
@@ -21,9 +20,8 @@ export async function ExtractPlaylistAssets(playlist, selectedSounds) {
 
   let sounds = [];
 
-  const playlistData = CONSTANTS.IsV10orNewer() ? playlist : playlist.data;
-  if (playlistData.sounds?.size) {
-    sounds.push(...Array.from(playlistData.sounds.values()));
+  if (playlist.sounds?.size) {
+    sounds.push(...Array.from(playlist.sounds.values()));
   }
 
   if (selectedSounds.size) {
@@ -32,8 +30,7 @@ export async function ExtractPlaylistAssets(playlist, selectedSounds) {
   }
 
   for (const sound of sounds) {
-    const soundData = CONSTANTS.IsV10orNewer() ? sound : sound?.data;
-    const path = soundData?.path || sound?.path;
+    const path = sound?.path || sound?.path;
     if (path) {
       await data.AddAsset({
         id: sound.id,

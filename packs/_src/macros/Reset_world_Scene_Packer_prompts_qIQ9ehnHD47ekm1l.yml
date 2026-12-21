@@ -1,0 +1,92 @@
+_id: qIQ9ehnHD47ekm1l
+name: Reset world Scene Packer prompts
+type: script
+author: Rt2brfVFebtCuVnc
+img: icons/svg/hanging-sign.svg
+scope: global
+command: |-
+  // This macro will prompt you to select your module and then
+  // will reset the settings values to allow retriggering of
+  // the prompts when you first install a world.
+  //
+  // These prompts are the "Yes import all", "Let me choose" etc.
+  (() => {
+    // Button callbacks receive the dialog's form element.
+    const showDialog = ({title, content, buttons, defaultButton}) => foundry.applications.api.DialogV2.wait({
+      window: {title},
+      content,
+      rejectClose: false,
+      buttons: buttons.map(b => ({
+        action: b.action,
+        label: b.label,
+        icon: b.icon,
+        default: b.action === defaultButton,
+        callback: (event, button) => {
+          b.callback?.(button.form);
+        },
+      })),
+    });
+
+    let content = '';
+    let instances = Object.keys(ScenePacker.instances);
+    if (instances.length) {
+      content = '<p>Select the module that you want to reset prompting for:</p>';
+      content += '<select id="module-name">';
+      instances.forEach(m => {
+        content += `<option value="${m}">${m}</option>`;
+      });
+      content += '</select>';
+      content += '<p>Refresh the world after resetting.</p>'
+    } else {
+      content = '<p>There are no modules registered with Scene Packer currently available.</p>';
+    }
+    showDialog({
+      title: 'Select instance',
+      content: content,
+      buttons: [
+        {
+          action: 'relink',
+          icon: 'fas fa-check',
+          label: 'Reset',
+          callback: (form) => {
+            let moduleName = form.querySelector('#module-name')?.value;
+            if (!moduleName) {
+              return;
+            }
+            game.settings.set(moduleName, 'imported', '0.0.0');
+            game.settings.set(moduleName, 'prompted', '0.0.0');
+            game.settings.set(moduleName, 'showWelcomePrompts', true);
+            game.settings.set(moduleName, 'migrationSystemVersion', '0.0.0')
+            if (canvas?.scene?.getFlag(moduleName, 'imported')) {
+              canvas.scene.setFlag(moduleName, 'imported', '0.0.0')
+            }
+          },
+        },
+        {
+          action: 'cancel',
+          icon: 'fas fa-times',
+          label: 'Cancel',
+        },
+      ],
+    });
+  })();
+folder: null
+sort: 0
+flags:
+  core:
+    sourceId: Macro.8Ed2EtweXHL8UrPq
+  scene-packer:
+    sourceId: Macro.8Ed2EtweXHL8UrPq
+ownership:
+  default: 0
+  Rt2brfVFebtCuVnc: 3
+_stats:
+  systemId: dnd5e
+  systemVersion: 2.0.2
+  coreVersion: '12.343'
+  createdTime: null
+  modifiedTime: 1663143118043
+  lastModifiedBy: rfTqhTOpsOhdbu6t
+  compendiumSource: Macro.8Ed2EtweXHL8UrPq
+  duplicateSource: null
+_key: '!macros!qIQ9ehnHD47ekm1l'

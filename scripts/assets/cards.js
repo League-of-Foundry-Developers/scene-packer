@@ -1,6 +1,5 @@
 import {AssetData} from './data.js';
 import AssetReport from '../asset-report.js';
-import {CONSTANTS} from '../constants.js';
 
 /**
  * Extract assets from the given cards
@@ -18,8 +17,7 @@ export async function ExtractCardAssets(cards) {
     return data;
   }
 
-  const cardsData = CONSTANTS.IsV10orNewer() ? cards : cards.data;
-  if (cardsData.img) {
+  if (cards.img) {
     await data.AddAsset({
       id: cards.id,
       key: 'img',
@@ -27,13 +25,12 @@ export async function ExtractCardAssets(cards) {
       parentType: cards.documentName,
       documentType: cards.documentName,
       location: AssetReport.Locations.RollTableImage,
-      asset: cardsData.img,
+      asset: cards.img,
     });
   }
 
-  for (const card of cardsData.cards) {
-    const cardData = CONSTANTS.IsV10orNewer() ? card : card.data;
-    if (cardData?.back?.img) {
+  for (const card of cards.cards) {
+    if (card?.back?.img) {
       await data.AddAsset({
         id: card.id,
         key: 'card.img',
@@ -41,12 +38,12 @@ export async function ExtractCardAssets(cards) {
         parentType: cards.documentName,
         documentType: card.documentName,
         location: AssetReport.Locations.CardBackImage,
-        asset: cardData.back.img,
+        asset: card.back.img,
       });
     }
 
-    for (let i = 0; i < cardData.faces.length; i++) {
-      const face = cardData.faces[i];
+    for (let i = 0; i < card.faces.length; i++) {
+      const face = card.faces[i];
       if (face.img) {
         await data.AddAsset({
           id: i,

@@ -1,0 +1,32 @@
+name: Show asset report
+type: script
+author: ajyvWN29UcpExc6d
+img: icons/svg/hazard.svg
+scope: global
+command: |-
+  // This macro shows an asset report that details the assets
+  // in this world and whether they have "external" dependencies.
+  //
+  // Use it to help determine whether your packaged module will
+  // result in broken assets (images, sounds etc.).
+
+  new ScenePacker.AssetReport();
+folder: null
+sort: 0
+flags:
+  core:
+    sourceId: Macro.CIKJ4iAmyMvhtptI
+_id: mkNKay70v790Fu4h
+_stats:
+  coreVersion: '12.343'
+  systemId: null
+  systemVersion: null
+  createdTime: null
+  modifiedTime: null
+  lastModifiedBy: null
+  compendiumSource: null
+  duplicateSource: null
+ownership:
+  default: 0
+  ajyvWN29UcpExc6d: 3
+_key: '!macros!mkNKay70v790Fu4h'

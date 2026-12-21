@@ -18,7 +18,9 @@ import Hash from '../hash.js';
 import {RelatedData} from './related/related-data.js';
 import {UnrelatedData} from './related/unrelated-data.js';
 
-export default class ExporterProgress extends FormApplication {
+const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+
+export default class ExporterProgress extends HandlebarsApplicationMixin(ApplicationV2) {
   constructor({
     packageName = '',
     packageDescription = '',
@@ -159,15 +161,9 @@ export default class ExporterProgress extends FormApplication {
             const folder = CONFIG.Folder.collection.instance.get(folderID);
             if (folder) {
               folderMap.set(folderID, folder.toJSON());
-              if (CONSTANTS.IsV10orNewer()) {
-                if (folder.ancestors?.length) {
-                  for (const ancestor of folder.ancestors) {
-                    addFolderHierarchy(ancestor.id);
-                  }
-                }
-              } else {
-                if (folder.folder) {
-                  addFolderHierarchy(folder.folder);
+              if (folder.ancestors?.length) {
+                for (const ancestor of folder.ancestors) {
+                  addFolderHierarchy(ancestor.id);
                 }
               }
             }
@@ -196,7 +192,7 @@ export default class ExporterProgress extends FormApplication {
             }
 
             if (type === 'Playlist' && playlistSounds.size) {
-              const sounds = (s.sounds ?? s.data.sounds)?.keys() || [];
+              const sounds = s.sounds?.keys() || [];
               return sounds.some((id) => playlistSounds.has(id));
             }
           });
@@ -238,7 +234,7 @@ export default class ExporterProgress extends FormApplication {
           }
 
           for (const document of documents) {
-            const folderID = CONSTANTS.IsV10orNewer() ? document.folder?.id : document.data?.folder;
+            const folderID = document.folder?.id;
             if (folderID) {
               addFolderHierarchy(folderID);
             }
@@ -281,8 +277,7 @@ export default class ExporterProgress extends FormApplication {
                 this.unrelatedData.RemoveRelations(relatedData.GetRelatedData());
 
                 // Add thumbnails to dataZip
-                const docData = CONSTANTS.IsV10orNewer() ? document : document.data;
-                if (docData.thumb?.startsWith('data:')) {
+                if (document.thumb?.startsWith('data:')) {
                   const _thumbParts = document.thumb.split(';base64,');
                   const mime = _thumbParts[0].substring(5); // Strip off "data:"
                   const blob = new Blob([window.atob(_thumbParts[1])], {
@@ -293,9 +288,9 @@ export default class ExporterProgress extends FormApplication {
                     blob,
                     `data/scenes/thumbs/${document.id}.png`,
                   );
-                } else if (docData.thumb) {
+                } else if (document.thumb) {
                   const url = new URL(
-                    docData.thumb,
+                    document.thumb,
                     window.location.href,
                   );
                   await dataZip.AddFileURLToZip(
@@ -313,7 +308,6 @@ export default class ExporterProgress extends FormApplication {
 
           if (type === 'Scene') {
             const sceneInfo = documents.map((s) => {
-              const sData = CONSTANTS.IsV10orNewer() ? s : s.data;
               return {
                 id: s.id,
                 name: s.name,
@@ -323,19 +317,18 @@ export default class ExporterProgress extends FormApplication {
                 hasSounds: !!s.sounds?.size,
                 hasTokens: !!s.tokens?.size,
                 hasWalls: !!s.walls?.size,
-                thumb: sData.thumb ? `scenes/thumbs/${s.id}.png` : null,
+                thumb: s.thumb ? `scenes/thumbs/${s.id}.png` : null,
               };
             });
             dataZip.AddToZip(sceneInfo, `data/scenes/info.json`);
             updateTotalSize();
           } else if (type === 'Actor') {
             const actorInfo = documents.map((a) => {
-              const aData = CONSTANTS.IsV10orNewer() ? a : a.data;
               return {
                 id: a.id,
                 name: a.name,
                 img: a.img,
-                hasTokenAttacherData: !!getProperty(aData, 'token.flags.token-attacher.prototypeAttached'),
+                hasTokenAttacherData: !!foundry.utils.getProperty(a, 'token.flags.token-attacher.prototypeAttached'),
               };
             });
             dataZip.AddToZip(actorInfo, `data/actors/info.json`);
@@ -418,24 +411,21 @@ export default class ExporterProgress extends FormApplication {
     });
   }
 
-  /** @inheritdoc */
-  static get defaultOptions() {
-    return foundry.utils.mergeObject(super.defaultOptions, {
-      title: game.i18n.localize('SCENE-PACKER.exporter.name'),
-      id: 'scene-packer-exporter-progress',
-      template:
-        'modules/scene-packer/templates/export-import/exporter-progress.hbs',
-      width: 680,
-      height: 680,
-      classes: ['scene-packer'],
-      scrollY: ['ol.directory-list'],
-    });
-  }
+  /** @inheritDoc */
+  static DEFAULT_OPTIONS = {
+    id: 'scene-packer-exporter-progress',
+    classes: ['scene-packer'],
+    window: { title: 'SCENE-PACKER.exporter.name', resizable: true },
+    position: { width: 680, height: 680 },
+  };
 
-  /**
-   * @return {Object|Promise}
-   */
-  getData(options = {}) {
+  /** @inheritDoc */
+  static PARTS = {
+    main: { template: 'modules/scene-packer/templates/export-import/exporter-progress.hbs', scrollable: ['.content'] },
+  };
+
+  /** @inheritDoc */
+  async _prepareContext() {
     return {
       packageName: this.packageName,
       selected: this.selected,
@@ -445,17 +435,6 @@ export default class ExporterProgress extends FormApplication {
       speed: this.speed,
       totalSize: this.totalSize,
     };
-  }
-
-  /** @inheritdoc */
-  async _updateObject(event, formData) {
-  }
-
-  /** @inheritdoc */
-  activateListeners(html) {
-    super.activateListeners(html);
-    html.find('button[name="close"]').click(this.close.bind(this));
-    html.find('button[name="wait"]').click(this._updateStatus.bind(this));
   }
 
   /**

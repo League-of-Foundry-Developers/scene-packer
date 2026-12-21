@@ -1,4 +1,4 @@
-<form autocomplete="off">
+<div>
   <h1>
     {{localize 'SCENE-PACKER.asset-report.name'}}
     {{#if sceneName}}
@@ -98,11 +98,11 @@
   </footer>
 
   <footer class="footer flexrow">
-    <button type="button" name="close">
+    <button type="button" name="close" data-action="close">
       <i class="fas fa-times"></i> {{localize 'Close'}}
     </button>
-    <button type="button" name="copy">
+    <button type="button" name="copy" data-action="copy">
       <i class="fas fa-copy"></i> {{localize 'SCENE-PACKER.asset-report.copy'}}
     </button>
   </footer>
-</form>
+</div>

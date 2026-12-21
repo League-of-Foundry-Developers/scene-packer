@@ -1,0 +1,54 @@
+name: Moulinette Integration
+folder: null
+sort: 0
+flags:
+  scene-packer:
+    hash: 13a0bb09962f384e662824b79f9172e2870996ce
+    sourceId: JournalEntry.iCxvSgAvma8zSNj0
+  core:
+    sourceId: JournalEntry.iCxvSgAvma8zSNj0
+_id: wKfAMThrphxfL8z7
+pages:
+  - name: Moulinette Integration
+    type: text
+    title:
+      show: false
+      level: 1
+    text:
+      format: 1
+      content: "<h3>Integration with <a href=\"https://www.moulinette.cloud/\" target=\"_blank\" rel=\"noopener\">Moulinette</a> was added in v2.4.0 of Scene Packer.</h3>\n<p>With this integration, your end-users don't need to install a new module every time you do a release and all of your carefully placed actors, journals and folder structures will just work.</p>\n<p>The video below guides you through the process of using Scene Packer with Moulinette:</p>\n<p>\_</p>\n<p><iframe title=\"YouTube video player\" src=\"https://www.youtube.com/embed/XZjuE1j_7GQ\" width=\"560\" height=\"315\"></iframe></p>"
+    _stats:
+      coreVersion: '12.343'
+      systemId: null
+      systemVersion: null
+      createdTime: null
+      modifiedTime: null
+      lastModifiedBy: null
+      compendiumSource: null
+      duplicateSource: null
+    _id: jPk9w0scAJWwKvCx
+    system: {}
+    image: {}
+    video:
+      controls: true
+      volume: 0.5
+    src: null
+    sort: 0
+    ownership:
+      default: -1
+    flags: {}
+    _key: '!journal.pages!wKfAMThrphxfL8z7.jPk9w0scAJWwKvCx'
+_stats:
+  coreVersion: '12.343'
+  systemId: null
+  systemVersion: null
+  createdTime: null
+  modifiedTime: null
+  lastModifiedBy: null
+  compendiumSource: null
+  duplicateSource: null
+ownership:
+  default: 0
+  0r6mrq3YfoHRSSBu: 3
+_key: '!journal!wKfAMThrphxfL8z7'
+categories: []

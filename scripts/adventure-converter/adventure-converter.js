@@ -5,42 +5,37 @@ import { ActorDataLocations } from '../export-import/related/actor.js';
 import { ItemDataLocations } from '../export-import/related/item.js';
 import { JournalDataLocations } from '../export-import/related/journals.js';
 
-export default class AdventureConverter extends FormApplication {
-  constructor(document, options) {
-    super(document, options);
+const { ApplicationV2, DialogV2, HandlebarsApplicationMixin } = foundry.applications.api;
+const TextEditorImpl = foundry.applications.ux?.TextEditor?.implementation ?? TextEditor;
+const ForcedDeletion = foundry.data.operators?.ForcedDeletion;
+const deletion = key => ForcedDeletion ? [key, new ForcedDeletion()] : [`-=${key}`, null];
 
-    const gameVersion = game.version || game.data.version;
-    if (gameVersion !== '10.0' && !foundry.utils.isNewerVersion(gameVersion, '10')) {
-      throw new Error('Adventure Converter for Scene Packer only works with Foundry VTT v10 or newer.');
-    }
+export default class AdventureConverter extends HandlebarsApplicationMixin(ApplicationV2) {
+  constructor(object = {}, options = {}) {
+    super(options);
+    this.object = object;
   }
 
   /** @inheritDoc */
-  static get defaultOptions() {
-    return foundry.utils.mergeObject(super.defaultOptions, {
-      template: 'modules/scene-packer/templates/adventure-converter/adventure-converter.html',
-      title: game.i18n.localize('SCENE-PACKER.adventure-converter.name'),
-      id: 'sp-adventure-converter',
-      classes: ['sheet', 'adventure', 'scene-packer', 'adventure-converter'],
-      width: 890,
-      height: 730,
-      tabs: [
-        {
-          navSelector: '.tabs',
-          contentSelector: 'form',
-          initial: 'summary',
-        },
-      ],
-      dragDrop: [{ dropSelector: 'form' }],
-      scrollY: ['.tab.contents'],
-      submitOnChange: true,
-      submitOnClose: false,
-      closeOnSubmit: false,
-    });
-  }
+  static DEFAULT_OPTIONS = {
+    id: 'sp-adventure-converter',
+    tag: 'form',
+    classes: ['sheet', 'adventure', 'scene-packer', 'adventure-converter'],
+    window: { title: 'SCENE-PACKER.adventure-converter.name', resizable: true },
+    position: { width: 890, height: 730 },
+    form: { handler: AdventureConverter.#onSubmit, submitOnChange: true },
+    actions: {
+      recommendJson: AdventureConverter.prototype._onRecommendModuleJSON,
+    },
+  };
 
-  /** @override */
-  async getData(options = {}) {
+  /** @inheritDoc */
+  static PARTS = {
+    form: { template: 'modules/scene-packer/templates/adventure-converter/adventure-converter.html', scrollable: [''] },
+  };
+
+  /** @inheritDoc */
+  async _prepareContext() {
     const instances = Object.values(ScenePacker.instances);
     instances.unshift({
       moduleName: '',
@@ -54,8 +49,8 @@ export default class AdventureConverter extends FormApplication {
       `@UUID[${this.object.welcomeJournal.uuid}]{${this.object.welcomeJournal.name}}` :
       '';
 
-    return foundry.utils.mergeObject(super.getData(options),
-      {
+    return {
+        object: this.object,
         instances,
         hasInstances,
         contents: this._getContentList(),
@@ -63,12 +58,11 @@ export default class AdventureConverter extends FormApplication {
         hasAdventureCapabilities,
         canConvert,
         selectedInstance: ScenePacker.instances[this.object?.adventureModule],
-        welcomeJournalDescription: await TextEditor.enrichHTML(
+        welcomeJournalDescription: await TextEditorImpl.enrichHTML(
           game.i18n.format('SCENE-PACKER.adventure-converter.welcome-journal-description', { link: welcomeJournalLink }),
           { async: true },
         ),
-      },
-    );
+      };
   }
 
   /**
@@ -104,9 +98,8 @@ export default class AdventureConverter extends FormApplication {
       }, []);
   }
 
-  /** @inheritdoc */
-  async _updateObject(event, formData) {
-    const data = expandObject(this._getSubmitData());
+  static async #onSubmit(event, form, formData) {
+    const data = foundry.utils.expandObject(formData.object);
 
     if (!Object.keys(data).length) {
       return;
@@ -132,7 +125,10 @@ export default class AdventureConverter extends FormApplication {
         sourcePacks,
       })
         .then((adventure) => {
-          new AdventureExporter(adventure).render(true);
+          // The exporter is a V2 sheet from v13, which takes its document in the options.
+          const Exporter = CONFIG.Adventure.exporterClass;
+          const exporter = game.release.generation >= 13 ? new Exporter({document: adventure}) : new Exporter(adventure);
+          exporter.render(true);
           // TODO add next steps dialog - remove existing packs
           // TODO Add adventure hooks
         });
@@ -140,18 +136,17 @@ export default class AdventureConverter extends FormApplication {
     }
   }
 
-  /** @inheritdoc */
-  activateListeners(html) {
-    super.activateListeners(html);
-
-    html.on('click', 'a.recommend-json', this._onRecommendModuleJSON.bind(this));
+  /** @inheritDoc */
+  _onFirstRender(context, options) {
+    super._onFirstRender(context, options);
+    this.element.addEventListener('dragover', event => event.preventDefault());
+    this.element.addEventListener('drop', this._onDrop.bind(this));
   }
 
-  /** @inheritdoc */
   async _onDrop(event) {
     const target = event.target;
-    const data = TextEditor.getDragEventData(event);
-    const cls = getDocumentClass(data?.type);
+    const data = TextEditorImpl.getDragEventData(event);
+    const cls = CONFIG[data?.type]?.documentClass;
     if (target.id === 'welcome-journal' && data.type === CONFIG.JournalEntry.documentClass.name) {
       const document = await cls.fromDropData(data);
       await this.addWelcomeJournal(document);
@@ -220,9 +215,9 @@ export default class AdventureConverter extends FormApplication {
     return documents;
   }
 
-  /** @inheritdoc */
-  async _onChangeInput(event) {
-    await super._onChangeInput(event);
+  /** @inheritDoc */
+  async _onChangeForm(formConfig, event) {
+    super._onChangeForm(formConfig, event);
     let needsRender = false;
     const {
       id,
@@ -281,24 +276,22 @@ export default class AdventureConverter extends FormApplication {
         content += `<p>${game.i18n.localize('SCENE-PACKER.adventure-converter.manifest-upgrade-automated-steps')}</p>`;
         content += `<ul><li><code>packs/adventure.db</code></li>`;
         content += '<hr>';
-        new Dialog({
-          title: modulePath,
+        new DialogV2({
+          window: {title: modulePath},
+          position: {width: 640},
           content,
-          buttons: {
-            close: {
-              icon: '<i class="fas fa-check"></i>',
-              label: game.i18n.localize('SCENE-PACKER.adventure-converter.manifest-upgrade-ok'),
+          buttons: [
+            {
+              action: 'ok',
+              icon: 'fas fa-check',
+              label: 'SCENE-PACKER.adventure-converter.manifest-upgrade-ok',
+              default: true,
               callback: () => {
                 this.close();
               },
             },
-          },
-          default: 'close',
-          rejectClose: false,
-        }, {
-          width: 640,
-          height: 'auto',
-        }).render(true);
+          ],
+        }).render({force: true});
       })
       .catch((err) => {
         ui.notifications.error(game.i18n.localize('SCENE-PACKER.adventure-converter.manifest-upgrade-error'), { permanent: true });
@@ -456,7 +449,7 @@ export default class AdventureConverter extends FormApplication {
         } else {
           // Create a new folder
           const folder = await Folder.create({
-              _id: randomID(16),
+              _id: foundry.utils.randomID(16),
               name: instance.adventureName,
               type: tempDocument.documentName,
             },
@@ -474,17 +467,17 @@ export default class AdventureConverter extends FormApplication {
         // Remove Scene Packer flags that would trigger unpacking on launch
         tempDocument.updateSource({
           flags: {
-            ['scene-packer']: {
-              [`-=${CONSTANTS.FLAGS_JOURNALS}`]: null,
-              [`-=${CONSTANTS.FLAGS_MACROS}`]: null,
-              [`-=${CONSTANTS.FLAGS_PACKED_VERSION}`]: null,
-              [`-=${CONSTANTS.FLAGS_PLAYLIST}`]: null,
-              [`-=${CONSTANTS.FLAGS_SCENE_JOURNAL}`]: null,
-              [`-=${CONSTANTS.FLAGS_SCENE_POSITION}`]: null,
-              [`-=${CONSTANTS.FLAGS_SOURCE_MODULE}`]: null,
-              [`-=${CONSTANTS.FLAGS_TILES}`]: null,
-              [`-=${CONSTANTS.FLAGS_TOKENS}`]: null,
-            },
+            ['scene-packer']: Object.fromEntries([
+              CONSTANTS.FLAGS_JOURNALS,
+              CONSTANTS.FLAGS_MACROS,
+              CONSTANTS.FLAGS_PACKED_VERSION,
+              CONSTANTS.FLAGS_PLAYLIST,
+              CONSTANTS.FLAGS_SCENE_JOURNAL,
+              CONSTANTS.FLAGS_SCENE_POSITION,
+              CONSTANTS.FLAGS_SOURCE_MODULE,
+              CONSTANTS.FLAGS_TILES,
+              CONSTANTS.FLAGS_TOKENS,
+            ].map(deletion)),
           },
         });
       }
@@ -649,7 +642,7 @@ export default class AdventureConverter extends FormApplication {
         }
         // Need to create the folder.
         const folder = await Folder.create({
-            _id: randomID(16),
+            _id: foundry.utils.randomID(16),
             name: pathPart,
             type: document.documentName,
             parent: parent?.id || null,
@@ -734,17 +727,16 @@ export default class AdventureConverter extends FormApplication {
       }
     }
 
-    let content = `<form><p>${game.i18n.localize('SCENE-PACKER.adventure-converter.manifest-upgrade-prompt-message')}</p>`;
+    let content = `<p>${game.i18n.localize('SCENE-PACKER.adventure-converter.manifest-upgrade-prompt-message')}</p>`;
     content += `<div class="form-group"><label for="label">${game.i18n.localize('SCENE-PACKER.adventure-converter.manifest-upgrade-prompt-label')}</label>`;
-    content += `<div class="form-fields"><input id="label" name="label" type="text" value="${label}"></div></div></form><hr>`;
+    content += `<div class="form-fields"><input id="label" name="label" type="text" value="${label}"></div></div><hr>`;
 
-    label = await Dialog.prompt({
-      title: game.i18n.localize('SCENE-PACKER.adventure-converter.manifest-upgrade-prompt-title'),
+    label = await DialogV2.prompt({
+      window: {title: 'SCENE-PACKER.adventure-converter.manifest-upgrade-prompt-title'},
       content,
-      label: game.i18n.localize('SCENE-PACKER.adventure-converter.manifest-upgrade-prompt-button'),
-      callback: async (html) => {
-        const form = html[0].querySelector('form');
-        return form.getElementsByTagName('input')[0].value;
+      ok: {
+        label: 'SCENE-PACKER.adventure-converter.manifest-upgrade-prompt-button',
+        callback: (event, button) => button.form.elements.label.value,
       },
       rejectClose: false,
     });
@@ -781,7 +773,7 @@ export default class AdventureConverter extends FormApplication {
       packs,
     });
 
-    const manifest = Module.migrateData(module);
+    const manifest = (foundry.packages?.Module ?? Module).migrateData(module);
 
     if (manifest.compatibility?.minimum && !foundry.utils.isNewerVersion(manifest.compatibility.minimum, 10)) {
       manifest.updateSource({ 'compatibility.minimum': 10 });

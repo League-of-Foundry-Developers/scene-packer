@@ -1,0 +1,30 @@
+_id: DMRaZaBX7hr2TNoZ
+name: Show scene performance report
+type: script
+flags:
+  core:
+    sourceId: Macro.frlsbESCLKNBjrYG
+scope: global
+command: |-
+  // This macro shows a performance report that details the
+  // complexity in a Scene. It can be used as a guide to help
+  // determine how a Scene may perform for players.
+
+  ScenePacker.ShowPerformanceReport();
+author: PeG0c6MgW8W2NzFs
+img: icons/svg/upgrade.svg
+_stats:
+  coreVersion: '12.343'
+  systemId: null
+  systemVersion: null
+  createdTime: null
+  modifiedTime: null
+  lastModifiedBy: null
+  compendiumSource: null
+  duplicateSource: null
+ownership:
+  default: 0
+  PeG0c6MgW8W2NzFs: 3
+folder: null
+sort: 0
+_key: '!macros!DMRaZaBX7hr2TNoZ'

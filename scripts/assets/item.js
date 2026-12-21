@@ -1,6 +1,5 @@
 import { AssetData } from './data.js';
 import AssetReport from '../asset-report.js';
-import { CONSTANTS } from '../constants.js';
 
 /**
  * Extract assets from the given item
@@ -18,8 +17,7 @@ export async function ExtractItemAssets(item) {
     return data;
   }
 
-  const itemData = CONSTANTS.IsV10orNewer() ? item : item.data;
-  if (itemData.img) {
+  if (item.img) {
     await data.AddAsset({
       id: item.id,
       key: 'img',
@@ -27,19 +25,18 @@ export async function ExtractItemAssets(item) {
       parentType: item.documentName,
       documentType: item.documentName,
       location: AssetReport.Locations.ItemImage,
-      asset: itemData.img,
+      asset: item.img,
     });
   }
 
   const effects = [];
 
-  if (itemData.effects?.size) {
-    effects.push(...Array.from(itemData.effects.values()));
+  if (item.effects?.size) {
+    effects.push(...Array.from(item.effects.values()));
   }
 
   for (const effect of effects) {
-    const effectData = CONSTANTS.IsV10orNewer() ? effect : effect?.data;
-    const img = effectData?.img;
+    const img = effect?.img;
     if (img) {
       await data.AddAsset({
         id: effect.id,
@@ -51,7 +48,7 @@ export async function ExtractItemAssets(item) {
         asset: img,
       });
     }
-    const icon = effectData?.icon;
+    const icon = effect?.icon;
     if (icon) {
       await data.AddAsset({
         id: effect.id,
@@ -66,11 +63,8 @@ export async function ExtractItemAssets(item) {
   }
 
   let itemDescription;
-  if (CONSTANTS.IsV10orNewer()) {
-    itemDescription = itemData?.description?.value || itemData?.system?.description?.value;
-  } else {
-    itemDescription = itemData?.description?.value || itemData?.data?.description?.value;
-  }
+  itemDescription = item?.description?.value || item?.system?.description?.value;
+
   if (itemDescription) {
     const doc = new DOMParser().parseFromString(itemDescription, 'text/html');
     const images = doc.getElementsByTagName('img');

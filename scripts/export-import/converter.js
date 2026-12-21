@@ -114,13 +114,13 @@ export function ReplaceCompendiumReferences(context, documents, availableDocumen
             availableDocuments.rollTables,
           ],
         };
-        const CardSources = (typeof Cards !== 'undefined') ? {
+        const CardSources = {
           type: Cards,
           data: [
             game[Cards.collectionName],
             availableDocuments.cards,
           ],
-        } : undefined;
+        };
 
         let sources = [
           ActorSources,
@@ -130,10 +130,8 @@ export function ReplaceCompendiumReferences(context, documents, availableDocumen
           MacroSources,
           PlaylistSources,
           RollTableSources,
+          CardSources,
         ];
-        if (CardSources) {
-          sources.push(CardSources);
-        }
 
         let relationParts = relation.uuid.split('.');
         relationParts.pop(); // Remove the id
@@ -167,9 +165,7 @@ export function ReplaceCompendiumReferences(context, documents, availableDocumen
             sources = [RollTableSources];
             break;
           case 'cards':
-            if (CardSources) {
-              sources = [CardSources];
-            }
+            sources = [CardSources];
             break;
         }
 

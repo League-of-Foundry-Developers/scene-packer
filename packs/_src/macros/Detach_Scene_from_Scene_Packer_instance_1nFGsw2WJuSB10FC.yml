@@ -1,0 +1,39 @@
+name: Detach Scene from Scene Packer instance
+type: script
+author: MRUsyvFBYyl6GZtk
+img: icons/svg/hanging-sign.svg
+scope: global
+command: >-
+  // This macro will detach a scene from a Scene Packer instance, allowing you
+  to
+
+  // choose a different module to pack the scene against.
+
+  // Use this macro if you accidentally pack a scene against the wrong module.
+
+
+  const sceneName = 'Your scene name';
+
+  game.scenes.filter(s => s.name === sceneName).forEach(s =>
+  s.setFlag('scene-packer', 'source-module', null))
+folder: null
+sort: 0
+flags:
+  core:
+    sourceId: Macro.CPhN32K7a5EtMlBH
+  scene-packer:
+    sourceId: Macro.CPhN32K7a5EtMlBH
+_id: 1nFGsw2WJuSB10FC
+_stats:
+  coreVersion: '12.343'
+  systemId: null
+  systemVersion: null
+  createdTime: null
+  modifiedTime: null
+  lastModifiedBy: null
+  compendiumSource: null
+  duplicateSource: null
+ownership:
+  default: 0
+  MRUsyvFBYyl6GZtk: 3
+_key: '!macros!1nFGsw2WJuSB10FC'

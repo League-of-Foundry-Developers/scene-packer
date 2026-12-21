@@ -1,4 +1,3 @@
-import {CONSTANTS} from '../../constants.js';
 import {RelatedData} from './related-data.js';
 
 /**
@@ -28,39 +27,37 @@ export function ExtractRelatedActiveTileData(tiles, parentUUID) {
   }
   let path = 'flags.monks-active-tiles.actions';
   for (const tile of activeTiles) {
-    const tileData = CONSTANTS.IsV10orNewer() ? tile : tile.data || tile;
-    const actions = foundry.utils.getProperty(tileData, path);
+    const actions = foundry.utils.getProperty(tile, path);
     for (const action of actions) {
-      const actionData = CONSTANTS.IsV10orNewer() ? action : action.data;
-      const entityReference = extractActiveTileReference(actionData?.entity?.id);
+      const entityReference = extractActiveTileReference(action?.entity?.id);
       if (entityReference && entityReference !== parentUUID) {
         // We have a reference to an entity that isn't this current scene.
         relatedData.AddRelation(parentUUID, {uuid: entityReference, path});
       }
 
-      const itemReference = extractActiveTileReference(actionData?.item?.id);
+      const itemReference = extractActiveTileReference(action?.item?.id);
       if (itemReference) {
         relatedData.AddRelation(parentUUID, {uuid: itemReference, path});
       }
 
-      if (actionData?.sceneid?.id) {
-        relatedData.AddRelation(parentUUID, {uuid: `Scene.${actionData.sceneid.id}`, path});
-      } else if (actionData?.sceneid) {
-        relatedData.AddRelation(parentUUID, {uuid: `Scene.${actionData.sceneid}`, path});
+      if (action?.sceneid?.id) {
+        relatedData.AddRelation(parentUUID, {uuid: `Scene.${action.sceneid.id}`, path});
+      } else if (action?.sceneid) {
+        relatedData.AddRelation(parentUUID, {uuid: `Scene.${action.sceneid}`, path});
       }
 
-      if (actionData?.location?.sceneId) {
-        relatedData.AddRelation(parentUUID, {uuid: `Scene.${actionData.location.sceneId}`, path});
+      if (action?.location?.sceneId) {
+        relatedData.AddRelation(parentUUID, {uuid: `Scene.${action.location.sceneId}`, path});
       }
 
-      if (actionData?.macroid) {
-        relatedData.AddRelation(parentUUID, {uuid: `Macro.${actionData.macroid}`, path});
+      if (action?.macroid) {
+        relatedData.AddRelation(parentUUID, {uuid: `Macro.${action.macroid}`, path});
       }
 
-      if (actionData?.rolltableid?.id) {
-        relatedData.AddRelation(parentUUID, {uuid: `RollTable.${actionData.rolltableid.id}`, path});
-      } else if (actionData?.rolltableid) {
-        relatedData.AddRelation(parentUUID, {uuid: `RollTable.${actionData.rolltableid}`, path});
+      if (action?.rolltableid?.id) {
+        relatedData.AddRelation(parentUUID, {uuid: `RollTable.${action.rolltableid.id}`, path});
+      } else if (action?.rolltableid) {
+        relatedData.AddRelation(parentUUID, {uuid: `RollTable.${action.rolltableid}`, path});
       }
     }
   }

@@ -240,7 +240,7 @@ export async function UploadFile(file, folderPath, options = {}) {
     } else if (game.release.generation >= 13) {
       return await foundry.applications.apps.FilePicker.implementation.upload(source, decodeURIComponent(folderPath), file, {}, options);
     } else {
-      return await FilePicker.upload(source, decodeURIComponent(folderPath), file, {}, options);
+      return await (foundry.applications.apps?.FilePicker?.implementation ?? FilePicker).upload(source, decodeURIComponent(folderPath), file, {}, options);
     }
   } catch (e) {
     ScenePacker.logType(CONSTANTS.MODULE_NAME, 'error', true, `Unable to upload ${folderPath}`, e);

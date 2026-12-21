@@ -1,0 +1,81 @@
+_id: YsJZfzxws5UeXYJC
+name: Bulk pack scenes
+type: script
+author: FYKEkGQDWeedzh8v
+img: icons/svg/barrel.svg
+scope: global
+command: |-
+  // This macro will pack/repack all scenes in the requested scene folder.
+  (() => {
+    // Button callbacks receive the dialog's form element.
+    const showDialog = ({title, content, buttons, defaultButton}) => foundry.applications.api.DialogV2.wait({
+      window: {title},
+      content,
+      rejectClose: false,
+      buttons: buttons.map(b => ({
+        action: b.action,
+        label: b.label,
+        icon: b.icon,
+        default: b.action === defaultButton,
+        callback: (event, button) => {
+          b.callback?.(button.form);
+        },
+      })),
+    });
+
+    showDialog({
+      title: 'Pack all Scenes in a folder',
+      content: '<label>Enter folder name (case sensitive): <input type="text" name="folder"><hr></label>',
+      buttons: [{
+        action: 'pack',
+        icon: 'fas fa-check',
+        label: 'Pack scenes',
+        callback: async (form) => {
+          let folderName = form.querySelector('input[name="folder"]').value;
+          if (!folderName) {
+            return;
+          }
+          let process = async (f, instance) => {
+            const contents = f.entries ?? f.documents ?? f.contents ?? f.content ?? [];
+            for (const scene of (contents || [])) {
+              await instance.ClearPackedData(scene);
+              await instance.PackScene(scene);
+            }
+            for (const child of (f.children || [])) {
+              await process(child, instance);
+            }
+          }
+          const folder = game.folders.find(f => f.name === folderName && f.type === 'Scene');
+          if (folder) {
+            ScenePacker.PromptForInstance().then(async instance => {
+              await process(folder, instance);
+              ui.notifications.warn('Make sure that you export your packed scenes to your compendium. You should also run "Relink compendium entries" one more time after exporting your scenes.', { permanent: true });
+            })
+          } else {
+            console.error(`Could not find a Scene folder with the name "${folderName}"`);
+          }
+        },
+      }],
+      defaultButton: 'pack',
+    });
+  })();
+folder: null
+sort: 0
+flags:
+  core:
+    sourceId: Macro.oYPUPtEzf8Dp90ZS
+  scene-packer:
+    sourceId: Macro.oYPUPtEzf8Dp90ZS
+ownership:
+  default: 0
+  FYKEkGQDWeedzh8v: 3
+_stats:
+  systemId: dnd5e
+  systemVersion: 2.2.2
+  coreVersion: '12.343'
+  createdTime: null
+  modifiedTime: 1691036534605
+  lastModifiedBy: GmyVtlP5mAtoWJMx
+  compendiumSource: Macro.oYPUPtEzf8Dp90ZS
+  duplicateSource: null
+_key: '!macros!YsJZfzxws5UeXYJC'

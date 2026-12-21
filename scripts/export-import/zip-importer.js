@@ -6,9 +6,11 @@ import { ReplaceCompendiumReferences } from './converter.js';
 import { UnrelatedData } from './related/unrelated-data.js';
 import { GetBaseURL, UploadFile } from '../assets/file.js';
 
-export default class ZipImporter extends FormApplication {
-  constructor(object, options) {
-    super(object, options);
+const { ApplicationV2, DialogV2, HandlebarsApplicationMixin } = foundry.applications.api;
+
+export default class ZipImporter extends HandlebarsApplicationMixin(ApplicationV2) {
+  constructor(options = {}) {
+    super(options);
 
     /**
      * The decompressed Zip file.
@@ -43,22 +45,22 @@ export default class ZipImporter extends FormApplication {
   static #progressBar;
 
   /** @inheritDoc */
-  static get defaultOptions() {
-    return foundry.utils.mergeObject(super.defaultOptions, {
-      title: game.i18n.localize('SCENE-PACKER.zip-importer.name'),
-      id: 'scene-packer-zip-importer',
-      template: 'modules/scene-packer/templates/export-import/zip-importer.hbs',
-      width: 700,
-      height: 'auto',
-      closeOnSubmit: false,
-      classes: ['scene-packer'],
-    });
-  }
+  static DEFAULT_OPTIONS = {
+    id: 'scene-packer-zip-importer',
+    tag: 'form',
+    classes: ['scene-packer'],
+    window: { title: 'SCENE-PACKER.zip-importer.name' },
+    position: { width: 700 },
+    form: { handler: ZipImporter.#onSubmit },
+  };
 
-  /**
-   * @returns {Object|Promise<Object>}
-   */
-  getData(options = {}) {
+  /** @inheritDoc */
+  static PARTS = {
+    form: { template: 'modules/scene-packer/templates/export-import/zip-importer.hbs' },
+  };
+
+  /** @inheritDoc */
+  async _prepareContext() {
     return {
       filename: this.filename,
       processing: this.processing,
@@ -68,15 +70,8 @@ export default class ZipImporter extends FormApplication {
     };
   }
 
-  /** @inheritdoc */
-  async _updateObject(event, formData) {
-    if (!formData['zip-file']) {
-      return false;
-    }
-
-    const filesData = $(event.currentTarget)
-      .find('input#zip-file')
-      .prop('files');
+  static async #onSubmit(event, form) {
+    const filesData = form.querySelector('input#zip-file')?.files;
     if (!filesData?.length) {
       return false;
     }
@@ -208,31 +203,26 @@ export default class ZipImporter extends FormApplication {
     const assetMap = new Map();
 
     if (!this.isCorrectSystem) {
-      let proceed;
-      if (foundry?.applications?.api?.DialogV2?.confirm) {
-        proceed = await foundry.applications.api.DialogV2.confirm({
-          content: game.i18n.format(
-            'SCENE-PACKER.importer.incorrect-system',
-            {
-              currentSystem: game.system.id,
-              packSystem: this.scenePackerInfo?.system || 'unknown',
-            }
-          ),
-          window: {
-            title: game.i18n.localize('SCENE-PACKER.importer.name'),
-          },
-          rejectClose: true,
-          modal: true,
-          yes: {
-            default: true,
+      const proceed = await DialogV2.confirm({
+        content: game.i18n.format(
+          'SCENE-PACKER.importer.incorrect-system',
+          {
+            currentSystem: game.system.id,
+            packSystem: this.scenePackerInfo?.system || 'unknown',
           }
-        });
-      } else {
-        proceed = await Dialog.confirm({
-          title: game.i18n.localize('SCENE-PACKER.importer.name'),
-          content: game.i18n.localize('SCENE-PACKER.importer.incorrect-system'),
-        });
-      }
+        ),
+        window: {
+          title: 'SCENE-PACKER.importer.name',
+        },
+        rejectClose: false,
+        modal: true,
+        yes: {
+          default: true,
+        },
+        no: {
+          default: false,
+        },
+      });
 
       if (!proceed) {
         return false;
@@ -284,15 +274,13 @@ export default class ZipImporter extends FormApplication {
       if (folderIDs.length) {
         await MoulinetteImporter.CreateFolders(folderIDs, this.folderData);
       }
-      if (CONSTANTS.IsV10orNewer()) {
-        // Loop through the scenes to fix up note icons from v9 to v10 (the paths changed)
-        for (const document of documents) {
-          for (const note of document.notes) {
-            const hasNonDefaultIcon = note.icon && note.icon !== 'icons/svg/book.svg';
-            const hasDefaultTexture = note.texture?.src && note.texture.src === 'icons/svg/book.svg';
-            if (hasDefaultTexture && hasNonDefaultIcon) {
-              note.texture = { src: note.icon };
-            }
+      // Loop through the scenes to fix up note icons from v9 to v10 (the paths changed)
+      for (const document of documents) {
+        for (const note of document.notes) {
+          const hasNonDefaultIcon = note.icon && note.icon !== 'icons/svg/book.svg';
+          const hasDefaultTexture = note.texture?.src && note.texture.src === 'icons/svg/book.svg';
+          if (hasDefaultTexture && hasNonDefaultIcon) {
+            note.texture = { src: note.icon };
           }
         }
       }
@@ -317,14 +305,8 @@ export default class ZipImporter extends FormApplication {
         }
       }
       let created = [];
-      if (CONSTANTS.IsV12orNewer()) {
-        // Run via the .fromImport method as that migrates data from old game versions since v12.
-        created = await getDocumentClass("Scene").createDocuments(await Promise.all(documents.map(async d => getDocumentClass("Scene").fromImport({...d, active: false}))), { keepId: true });
-      } else {
-        // Run via the .fromSource method as that operates in a non-strict validation format, allowing
-        // for older formats to still be parsed in most cases.
-        created = await getDocumentClass("Scene").createDocuments(documents.map(d => getDocumentClass("Scene").fromSource({...d, active: false}).toObject()), { keepId: true });
-      }
+      // Run via the .fromImport method as that migrates data from old game versions since v12.
+      created = await getDocumentClass("Scene").createDocuments(await Promise.all(documents.map(async d => getDocumentClass("Scene").fromImport({...d, active: false}))), { keepId: true });
 
       // Check for compendium references within the scenes and update them to local world references
       console.groupCollapsed(game.i18n.format('SCENE-PACKER.importer.converting-references', {
@@ -371,14 +353,8 @@ export default class ZipImporter extends FormApplication {
         await MoulinetteImporter.CreateFolders(folderIDs, this.folderData);
       }
       let created = [];
-      if (CONSTANTS.IsV12orNewer()) {
-        // Run via the .fromImport method as that migrates data from old game versions since v12.
-        created = await getDocumentClass("Actor").createDocuments(await Promise.all(documents.map(async d => getDocumentClass("Actor").fromImport(d))), { keepId: true });
-      } else {
-        // Run via the .fromSource method as that operates in a non-strict validation format, allowing
-        // for older formats to still be parsed in most cases.
-        created = await getDocumentClass("Actor").createDocuments(documents.map(d => getDocumentClass("Actor").fromSource(d).toObject()), { keepId: true });
-      }
+      // Run via the .fromImport method as that migrates data from old game versions since v12.
+      created = await getDocumentClass("Actor").createDocuments(await Promise.all(documents.map(async d => getDocumentClass("Actor").fromImport(d))), { keepId: true });
 
       // Check for compendium references within the actors and update them to local world references
       console.groupCollapsed(game.i18n.format('SCENE-PACKER.importer.converting-references', {
@@ -441,14 +417,8 @@ export default class ZipImporter extends FormApplication {
         await MoulinetteImporter.CreateFolders(folderIDs, this.folderData);
       }
       let created = [];
-      if (CONSTANTS.IsV12orNewer()) {
-        // Run via the .fromImport method as that migrates data from old game versions since v12.
-        created = await getDocumentClass("JournalEntry").createDocuments(await Promise.all(documents.map(async d => getDocumentClass("JournalEntry").fromImport(d))), { keepId: true });
-      } else {
-        // Run via the .fromSource method as that operates in a non-strict validation format, allowing
-        // for older formats to still be parsed in most cases.
-        created = await getDocumentClass("JournalEntry").createDocuments(documents.map(d => getDocumentClass("JournalEntry").fromSource(d).toObject()), { keepId: true });
-      }
+      // Run via the .fromImport method as that migrates data from old game versions since v12.
+      created = await getDocumentClass("JournalEntry").createDocuments(await Promise.all(documents.map(async d => getDocumentClass("JournalEntry").fromImport(d))), { keepId: true });
       if (this.scenePackerInfo?.welcome_journal) {
         if (created.find(j => j.id === this.scenePackerInfo.welcome_journal)) {
           didCreateWelcomeJournal = true;
@@ -489,14 +459,8 @@ export default class ZipImporter extends FormApplication {
         await MoulinetteImporter.CreateFolders(folderIDs, this.folderData);
       }
       let created = [];
-      if (CONSTANTS.IsV12orNewer()) {
-        // Run via the .fromImport method as that migrates data from old game versions since v12.
-        created = await getDocumentClass("Item").createDocuments(await Promise.all(documents.map(async d => getDocumentClass("Item").fromImport(d))), { keepId: true });
-      } else {
-        // Run via the .fromSource method as that operates in a non-strict validation format, allowing
-        // for older formats to still be parsed in most cases.
-        created = await getDocumentClass("Item").createDocuments(documents.map(d => getDocumentClass("Item").fromSource(d).toObject()), { keepId: true });
-      }
+      // Run via the .fromImport method as that migrates data from old game versions since v12.
+      created = await getDocumentClass("Item").createDocuments(await Promise.all(documents.map(async d => getDocumentClass("Item").fromImport(d))), { keepId: true });
 
       // Check for compendium references within the items and update them to local world references
       console.groupCollapsed(game.i18n.format('SCENE-PACKER.importer.converting-references', {
@@ -531,14 +495,8 @@ export default class ZipImporter extends FormApplication {
       if (folderIDs.length) {
         await MoulinetteImporter.CreateFolders(folderIDs, this.folderData);
       }
-      if (CONSTANTS.IsV12orNewer()) {
-        // Run via the .fromImport method as that migrates data from old game versions since v12.
-        await getDocumentClass("Macro").createDocuments(await Promise.all(documents.map(async d => getDocumentClass("Macro").fromImport(d))), { keepId: true });
-      } else {
-        // Run via the .fromSource method as that operates in a non-strict validation format, allowing
-        // for older formats to still be parsed in most cases.
-        await getDocumentClass("Macro").createDocuments(documents.map(d => getDocumentClass("Macro").fromSource(d).toObject()), { keepId: true });
-      }
+      // Run via the .fromImport method as that migrates data from old game versions since v12.
+      await getDocumentClass("Macro").createDocuments(await Promise.all(documents.map(async d => getDocumentClass("Macro").fromImport(d))), { keepId: true });
     }
 
     if (playlistData.length) {
@@ -594,14 +552,8 @@ export default class ZipImporter extends FormApplication {
 
       documents = documents.filter(d => !existingDocuments.some(e => e._id === d._id));
       if (documents.length) {
-        if (CONSTANTS.IsV12orNewer()) {
-          // Run via the .fromImport method as that migrates data from old game versions.
-          await getDocumentClass("Playlist").createDocuments(await Promise.all(documents.map(async d => getDocumentClass("Playlist").fromImport(d))), { keepId: true });
-        } else {
-          // Run via the .fromSource method as that operates in a non-strict validation format, allowing
-          // for older formats to still be parsed in most cases.
-          await getDocumentClass("Playlist").createDocuments(documents.map(d => getDocumentClass("Playlist").fromSource(d).toObject()), { keepId: true });
-        }
+        // Run via the .fromImport method as that migrates data from old game versions.
+        await getDocumentClass("Playlist").createDocuments(await Promise.all(documents.map(async d => getDocumentClass("Playlist").fromImport(d))), { keepId: true });
       }
     }
 
@@ -626,14 +578,8 @@ export default class ZipImporter extends FormApplication {
       if (folderIDs.length) {
         await MoulinetteImporter.CreateFolders(folderIDs, this.folderData);
       }
-      if (CONSTANTS.IsV12orNewer()) {
-        // Run via the .fromImport method as that migrates data from old game versions.
-        await getDocumentClass("Cards").createDocuments(await Promise.all(documents.map(async d => getDocumentClass("Cards").fromImport(d))), { keepId: true });
-      } else {
-        // Run via the .fromSource method as that operates in a non-strict validation format, allowing
-        // for older formats to still be parsed in most cases.
-        await getDocumentClass("Cards").createDocuments(documents.map(d => getDocumentClass("Cards").fromSource(d).toObject()), { keepId: true });
-      }
+      // Run via the .fromImport method as that migrates data from old game versions.
+      await getDocumentClass("Cards").createDocuments(await Promise.all(documents.map(async d => getDocumentClass("Cards").fromImport(d))), { keepId: true });
     }
 
     if (rollTableData.length) {
@@ -658,14 +604,8 @@ export default class ZipImporter extends FormApplication {
         await MoulinetteImporter.CreateFolders(folderIDs, this.folderData);
       }
       let created = [];
-      if (CONSTANTS.IsV12orNewer()) {
-        // Run via the .fromImport method as that migrates data from old game versions.
-        created = await getDocumentClass("RollTable").createDocuments(await Promise.all(documents.map(async d => getDocumentClass("RollTable").fromImport(d))), { keepId: true });
-      } else {
-        // Run via the .fromSource method as that operates in a non-strict validation format, allowing
-        // for older formats to still be parsed in most cases.
-        created = await getDocumentClass("RollTable").createDocuments(documents.map(d => getDocumentClass("RollTable").fromSource(d).toObject()), { keepId: true });
-      }
+      // Run via the .fromImport method as that migrates data from old game versions.
+      created = await getDocumentClass("RollTable").createDocuments(await Promise.all(documents.map(async d => getDocumentClass("RollTable").fromImport(d))), { keepId: true });
 
       // Check for compendium references within the roll tables and update them to local world references
       console.groupCollapsed(game.i18n.format('SCENE-PACKER.importer.converting-references', {
@@ -680,19 +620,11 @@ export default class ZipImporter extends FormApplication {
             continue;
           }
 
-          if (CONSTANTS.IsV10orNewer()) {
-            await table.updateEmbeddedDocuments('TableResult', {
-              _id: tableUpdate.embeddedId,
-              documentCollection: tableUpdate.collection,
-              documentId: tableUpdate.resultId,
-            });
-          } else {
-            await table.updateEmbeddedDocuments('TableResult', {
-              _id: tableUpdate.embeddedId,
-              collection: tableUpdate.collection,
-              resultId: tableUpdate.resultId,
-            });
-          }
+          await table.updateEmbeddedDocuments('TableResult', {
+            _id: tableUpdate.embeddedId,
+            documentCollection: tableUpdate.collection,
+            documentId: tableUpdate.resultId,
+          });
         }
       }
       console.groupEnd();
@@ -764,19 +696,13 @@ export default class ZipImporter extends FormApplication {
           if (folderIDs.length) {
             await MoulinetteImporter.CreateFolders(folderIDs, this.folderData);
           }
-          if (CONSTANTS.IsV12orNewer()) {
-            // Run via the .fromImport method as that migrates data from old game versions.
-            await CONFIG[type].documentClass.createDocuments(await Promise.all(documents.map(async d => CONFIG[type].documentClass.fromImport(d))), { keepId: true });
-          } else {
-            // Run via the .fromSource method as that operates in a non-strict validation format, allowing
-            // for older formats to still be parsed in most cases.
-            await CONFIG[type].documentClass.createDocuments(documents.map(d => CONFIG[type].documentClass.fromSource(d).toObject()), { keepId: true });
-          }
+          // Run via the .fromImport method as that migrates data from old game versions.
+          await CONFIG[type].documentClass.createDocuments(await Promise.all(documents.map(async d => CONFIG[type].documentClass.fromImport(d))), { keepId: true });
         }
       }
 
       if (unrelatedDataSheet.HasUnrelatedData()) {
-        unrelatedDataSheet.render(true, {});
+        unrelatedDataSheet.render({force: true});
       }
     }
 
@@ -785,7 +711,7 @@ export default class ZipImporter extends FormApplication {
       if (didCreateWelcomeJournal) {
         const welcomeJournal = await game.journal.get(this.scenePackerInfo.welcome_journal);
         if (welcomeJournal?.sheet) {
-          welcomeJournal.sheet.render(true, {});
+          welcomeJournal.sheet.render(true);
         }
       }
     }
@@ -796,18 +722,16 @@ export default class ZipImporter extends FormApplication {
       message: `<p>${game.i18n.localize('SCENE-PACKER.importer.complete')}</p>`,
     });
 
-    Dialog.prompt({
-      title: game.i18n.localize('SCENE-PACKER.importer.name'),
+    DialogV2.prompt({
+      window: {title: 'SCENE-PACKER.importer.name'},
       content: game.i18n.localize('SCENE-PACKER.importer.complete-content'),
-      callback: () => {
-        window.location.reload();
-      }
+      ok: {
+        callback: () => {
+          window.location.reload();
+        },
+      },
+      rejectClose: false,
     });
-  }
-
-  /** @inheritdoc */
-  activateListeners(html) {
-    return super.activateListeners(html);
   }
 
   /**
@@ -938,7 +862,7 @@ export default class ZipImporter extends FormApplication {
     if (processState.message) {
       this.processingMessage += processState.message;
     }
-    return this._render(false, {});
+    return this.render();
   }
 
   /**
@@ -955,13 +879,11 @@ export default class ZipImporter extends FormApplication {
         bar = ZipImporter.#progressBar = ui.notifications.info(name, {progress: true});
       }
       bar.update({message: name, pct: Math.clamp(progress, 0, 100) / 100});
-    } else if (typeof SceneNavigation.displayProgressBar === 'function') {
+    } else {
       SceneNavigation.displayProgressBar({
         label: name,
         pct: progress,
       });
-    } else if (typeof SceneNavigation._onLoadProgress === 'function') {
-      SceneNavigation._onLoadProgress(name, progress);
     }
   }
 

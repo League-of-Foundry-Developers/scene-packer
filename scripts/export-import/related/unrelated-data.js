@@ -3,13 +3,14 @@
  * to a scene within the adventure package. This is used to allow the end-user to
  * select which of these unrelated documents should also be imported into their world.
  */
-export class UnrelatedData extends FormApplication {
+const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+
+export class UnrelatedData extends HandlebarsApplicationMixin(ApplicationV2) {
   /**
    * @param {UnrelatedData|object|string} json - JSON representation of the Unrelated Data
-   * @param {Object} object                 Some object which is the target data structure to be updated by the form.
-   * @param {ApplicationOptions} options    Additional options which modify the rendering of the sheet.
+   * @param {ApplicationConfiguration} options    Additional options which modify the rendering of the sheet.
    */
-  constructor(json = {}, object={}, options = {}) {
+  constructor(json = {}, options = {}) {
     super(options);
 
     /**
@@ -47,23 +48,21 @@ export class UnrelatedData extends FormApplication {
    */
   data = new Map();
 
-  /** @inheritdoc */
-  static get defaultOptions() {
-    return foundry.utils.mergeObject(super.defaultOptions, {
-      title: game.i18n.localize('SCENE-PACKER.importer.unrelated-title'),
-      id: 'scene-packer-importer-unrelated-data',
-      template:
-        'modules/scene-packer/templates/export-import/unrelated-data.hbs',
-      width: 680,
-      height: 680,
-      classes: ['scene-packer'],
-    });
-  }
+  /** @inheritDoc */
+  static DEFAULT_OPTIONS = {
+    id: 'scene-packer-importer-unrelated-data',
+    classes: ['scene-packer'],
+    window: { title: 'SCENE-PACKER.importer.unrelated-title', resizable: true },
+    position: { width: 680, height: 680 },
+  };
 
-  /**
-   * @return {Object|Promise}
-   */
-  getData(options = {}) {
+  /** @inheritDoc */
+  static PARTS = {
+    main: { template: 'modules/scene-packer/templates/export-import/unrelated-data.hbs', scrollable: ['.content'] },
+  };
+
+  /** @inheritDoc */
+  async _prepareContext() {
     const data = {};
     for (const [type, references] of this.data) {
       if (!data[type]) {
@@ -79,16 +78,6 @@ export class UnrelatedData extends FormApplication {
     return {
       data,
     };
-  }
-
-  /** @inheritdoc */
-  async _updateObject(event, formData) {
-  }
-
-  /** @inheritdoc */
-  activateListeners(html) {
-    super.activateListeners(html);
-    html.find('button[name="close"]').click(this.close.bind(this));
   }
 
   /**

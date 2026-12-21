@@ -41,7 +41,7 @@
 
     <footer class="flexrow">
         {{#unless processing}}
-            <button type="button" name="process">
+            <button type="button" name="process" data-action="process">
                 <i class="fas fa-magnifying-glass"></i> {{localize 'SCENE-PACKER.assets-to-lowercase.find-assets'}}
             </button>
         {{else}}
@@ -51,13 +51,13 @@
                 </button>
             {{else}}
                 {{#if assetsMap.data.size}}
-                    <button type="button" name="convert">
+                    <button type="button" name="convert" data-action="convert">
                         <i class="fas fa-check"></i> {{localize 'SCENE-PACKER.assets-to-lowercase.convert'}}
                     </button>
                 {{/if}}
             {{/unless}}
         {{/unless}}
-        <button type="button" name="close">
+        <button type="button" name="close" data-action="close">
             <i class="fas fa-times"></i> {{localize 'Cancel'}}
         </button>
     </footer>
