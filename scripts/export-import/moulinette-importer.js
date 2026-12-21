@@ -3,7 +3,9 @@ import {CONSTANTS} from '../constants.js';
 import {ReplaceCompendiumReferences} from './converter.js';
 import {UnrelatedData} from './related/unrelated-data.js';
 
-export default class MoulinetteImporter extends FormApplication {
+const { ApplicationV2, DialogV2, HandlebarsApplicationMixin } = foundry.applications.api;
+
+export default class MoulinetteImporter extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /**
    * @typedef ImportOptions
@@ -48,7 +50,6 @@ export default class MoulinetteImporter extends FormApplication {
     this.processingMessage = '';
     this.errorMessage = '';
     this.loading = true;
-    this.pendingRender = false;
 
     if (!this.packInfo || !this.packInfo['mtte.json']) {
       ScenePacker.logType(
@@ -58,7 +59,7 @@ export default class MoulinetteImporter extends FormApplication {
         game.i18n.localize('SCENE-PACKER.importer.invalid-pack-data'),
       );
       this.errorMessage = game.i18n.localize('SCENE-PACKER.importer.invalid-pack-data');
-      this.render(true);
+      this.render({force: true});
 
       return;
     }
@@ -88,33 +89,11 @@ export default class MoulinetteImporter extends FormApplication {
   }
 
   /**
-   * Render the importer once the package metadata has loaded.
-   *
-   * The importer is opened externally by Moulinette via `render(true)`, which
-   * begins an asynchronous render. The metadata fetch frequently resolves while
-   * that initial render is still in progress. `Application._render` ignores any
-   * render requested while the Application is in the RENDERING state (even a
-   * forced one), so a render triggered here would be silently dropped and the
-   * window would stay stuck on the loading spinner with the import buttons
-   * disabled until it was closed and reopened. To avoid that race the render is
-   * deferred until the in-progress render finishes (flushed in `_render`).
+   * Render once the package metadata has loaded. ApplicationV2 queues renders, so this is safe while
+   * Moulinette's initial render is still in progress.
    */
   requestRender() {
-    if (this._state === this.constructor.RENDER_STATES.RENDERING) {
-      this.pendingRender = true;
-
-      return;
-    }
-    this.render(true);
-  }
-
-  /** @inheritdoc */
-  async _render(force, options) {
-    await super._render(force, options);
-    if (this.pendingRender) {
-      this.pendingRender = false;
-      await super._render(true, options);
-    }
+    this.render({force: true});
   }
 
   /**
@@ -123,24 +102,25 @@ export default class MoulinetteImporter extends FormApplication {
    */
   static #progressBar;
 
-  /** @inheritdoc */
-  static get defaultOptions() {
-    return foundry.utils.mergeObject(super.defaultOptions, {
-      title: game.i18n.localize('SCENE-PACKER.importer.name'),
-      id: 'scene-packer-importer',
-      template:
-        'modules/scene-packer/templates/export-import/moulinette-importer.hbs',
-      width: 700,
-      height: 720,
-      classes: ['scene-packer'],
-      closeOnSubmit: false,
-    });
-  }
+  /** @inheritDoc */
+  static DEFAULT_OPTIONS = {
+    id: 'scene-packer-importer',
+    classes: ['scene-packer'],
+    window: { title: 'SCENE-PACKER.importer.name', resizable: true },
+    position: { width: 700, height: 720 },
+    actions: {
+      importAll: MoulinetteImporter.#onImportAll,
+      importOne: MoulinetteImporter.#onImportOne,
+    },
+  };
 
-  /**
-   * @return {Object|Promise}
-   */
-  getData(options = {}) {
+  /** @inheritDoc */
+  static PARTS = {
+    main: { template: 'modules/scene-packer/templates/export-import/moulinette-importer.hbs' },
+  };
+
+  /** @inheritDoc */
+  async _prepareContext() {
     let coverImage = '';
     if (this.scenePackerInfo?.cover_image) {
       const coverImageExtension = this.scenePackerInfo.cover_image.split('.').pop();
@@ -178,39 +158,28 @@ export default class MoulinetteImporter extends FormApplication {
     };
   }
 
-  async _updateObject(event, formData) {
+  static #onImportAll() {
+    this.sceneID = '';
+    this.actorID = '';
+    return this._processAndPrompt();
   }
 
-  /** @inheritdoc */
-  activateListeners(html) {
-    super.activateListeners(html);
-    html.find('button[name="import-all"]').click(() => {
-      this.sceneID = '';
-      this.actorID = '';
-      this.process().then(() => {
-        Dialog.prompt({
-          title: game.i18n.localize('SCENE-PACKER.importer.name'),
-          content: `<p>${game.i18n.localize('SCENE-PACKER.importer.complete')}</p>`,
-          label: game.i18n.localize('Close'),
-          callback: () => {
-            this.close();
-          },
-        });
-      });
+  static #onImportOne() {
+    return this._processAndPrompt();
+  }
+
+  /**
+   * Run the import, then tell the user it has finished.
+   */
+  async _processAndPrompt() {
+    await this.process();
+    await DialogV2.prompt({
+      window: {title: 'SCENE-PACKER.importer.name'},
+      content: `<p>${game.i18n.localize('SCENE-PACKER.importer.complete')}</p>`,
+      ok: {label: 'Close'},
+      rejectClose: false,
     });
-    html.find('button[name="import-one"]').click(() => {
-      this.process().then(() => {
-        Dialog.prompt({
-          title: game.i18n.localize('SCENE-PACKER.importer.name'),
-          content: `<p>${game.i18n.localize('SCENE-PACKER.importer.complete')}</p>`,
-          label: game.i18n.localize('Close'),
-          callback: () => {
-            this.close();
-          },
-        });
-      });
-    });
-    html.find('button[name="close"]').click(this.close.bind(this));
+    this.close();
   }
 
   /**
@@ -254,31 +223,26 @@ export default class MoulinetteImporter extends FormApplication {
     const assetMap = new Map();
 
     if (!this.isCorrectSystem) {
-      let proceed;
-      if (foundry?.applications?.api?.DialogV2?.confirm) {
-        proceed = await foundry.applications.api.DialogV2.confirm({
-          content: game.i18n.format(
-            'SCENE-PACKER.importer.incorrect-system',
-            {
-              currentSystem: game.system.id,
-              packSystem: this.scenePackerInfo?.system || 'unknown',
-            }
-          ),
-          window: {
-            title: game.i18n.localize('SCENE-PACKER.importer.name'),
-          },
-          rejectClose: true,
-          modal: true,
-          yes: {
-            default: true,
+      const proceed = await DialogV2.confirm({
+        content: game.i18n.format(
+          'SCENE-PACKER.importer.incorrect-system',
+          {
+            currentSystem: game.system.id,
+            packSystem: this.scenePackerInfo?.system || 'unknown',
           }
-        });
-      } else {
-        proceed = await Dialog.confirm({
-          title: game.i18n.localize('SCENE-PACKER.importer.name'),
-          content: game.i18n.localize('SCENE-PACKER.importer.incorrect-system'),
-        });
-      }
+        ),
+        window: {
+          title: 'SCENE-PACKER.importer.name',
+        },
+        rejectClose: false,
+        modal: true,
+        yes: {
+          default: true,
+        },
+        no: {
+          default: false,
+        },
+      });
 
       if (!proceed) {
         return;
@@ -361,15 +325,13 @@ export default class MoulinetteImporter extends FormApplication {
         if (folderIDs.length) {
           await MoulinetteImporter.CreateFolders(folderIDs, this.folderData);
         }
-        if (CONSTANTS.IsV10orNewer()) {
-          // Loop through the scenes to fix up note icons from v9 to v10 (the paths changed)
-          for (const document of documents) {
-            for (const note of document.notes) {
-              const hasNonDefaultIcon = note.icon && note.icon !== 'icons/svg/book.svg';
-              const hasDefaultTexture = note.texture?.src && note.texture.src === 'icons/svg/book.svg';
-              if (hasDefaultTexture && hasNonDefaultIcon) {
-                note.texture = { src: note.icon };
-              }
+        // Loop through the scenes to fix up note icons from v9 to v10 (the paths changed)
+        for (const document of documents) {
+          for (const note of document.notes) {
+            const hasNonDefaultIcon = note.icon && note.icon !== 'icons/svg/book.svg';
+            const hasDefaultTexture = note.texture?.src && note.texture.src === 'icons/svg/book.svg';
+            if (hasDefaultTexture && hasNonDefaultIcon) {
+              note.texture = { src: note.icon };
             }
           }
         }
@@ -394,14 +356,8 @@ export default class MoulinetteImporter extends FormApplication {
           }
         }
         let created = [];
-        if (CONSTANTS.IsV12orNewer()) {
-          // Run via the .fromImport method as that migrates data from old game versions since v12.
-          created = await Scene.createDocuments(await Promise.all(documents.map(async d => Scene.fromImport({...d, active: false}))), { keepId: true });
-        } else {
-          // Run via the .fromSource method as that operates in a non-strict validation format, allowing
-          // for older formats to still be parsed in most cases.
-          created = await Scene.createDocuments(documents.map(d => Scene.fromSource({...d, active: false}).toObject()), { keepId: true });
-        }
+        // Run via the .fromImport method as that migrates data from old game versions since v12.
+        created = await Scene.createDocuments(await Promise.all(documents.map(async d => Scene.fromImport({...d, active: false}))), { keepId: true });
 
         // Check for compendium references within the scenes and update them to local world references
         console.groupCollapsed(game.i18n.format('SCENE-PACKER.importer.converting-references', {
@@ -450,14 +406,8 @@ export default class MoulinetteImporter extends FormApplication {
           await MoulinetteImporter.CreateFolders(folderIDs, this.folderData);
         }
         let created = [];
-        if (CONSTANTS.IsV12orNewer()) {
-          // Run via the .fromImport method as that migrates data from old game versions since v12.
-          created = await Actor.createDocuments(await Promise.all(documents.map(async d => Actor.fromImport(d))), { keepId: true });
-        } else {
-          // Run via the .fromSource method as that operates in a non-strict validation format, allowing
-          // for older formats to still be parsed in most cases.
-          created = await Actor.createDocuments(documents.map(d => Actor.fromSource(d).toObject()), { keepId: true });
-        }
+        // Run via the .fromImport method as that migrates data from old game versions since v12.
+        created = await Actor.createDocuments(await Promise.all(documents.map(async d => Actor.fromImport(d))), { keepId: true });
 
         // Check for compendium references within the actors and update them to local world references
         console.groupCollapsed(game.i18n.format('SCENE-PACKER.importer.converting-references', {
@@ -523,14 +473,8 @@ export default class MoulinetteImporter extends FormApplication {
           await MoulinetteImporter.CreateFolders(folderIDs, this.folderData);
         }
         let created = [];
-        if (CONSTANTS.IsV12orNewer()) {
-          // Run via the .fromImport method as that migrates data from old game versions since v12.
-          created = await JournalEntry.createDocuments(await Promise.all(documents.map(async d => JournalEntry.fromImport(d))), { keepId: true });
-        } else {
-          // Run via the .fromSource method as that operates in a non-strict validation format, allowing
-          // for older formats to still be parsed in most cases.
-          created = await JournalEntry.createDocuments(documents.map(d => JournalEntry.fromSource(d).toObject()), { keepId: true });
-        }
+        // Run via the .fromImport method as that migrates data from old game versions since v12.
+        created = await JournalEntry.createDocuments(await Promise.all(documents.map(async d => JournalEntry.fromImport(d))), { keepId: true });
         if (this.scenePackerInfo?.welcome_journal) {
           if (created.find(j => j.id === this.scenePackerInfo.welcome_journal)) {
             didCreateWelcomeJournal = true;
@@ -574,14 +518,8 @@ export default class MoulinetteImporter extends FormApplication {
           await MoulinetteImporter.CreateFolders(folderIDs, this.folderData);
         }
         let created = [];
-        if (CONSTANTS.IsV12orNewer()) {
-          // Run via the .fromImport method as that migrates data from old game versions since v12.
-          created = await Item.createDocuments(await Promise.all(documents.map(async d => Item.fromImport(d))), { keepId: true });
-        } else {
-          // Run via the .fromSource method as that operates in a non-strict validation format, allowing
-          // for older formats to still be parsed in most cases.
-          created = await Item.createDocuments(documents.map(d => Item.fromSource(d).toObject()), { keepId: true });
-        }
+        // Run via the .fromImport method as that migrates data from old game versions since v12.
+        created = await Item.createDocuments(await Promise.all(documents.map(async d => Item.fromImport(d))), { keepId: true });
 
         // Check for compendium references within the items and update them to local world references
         console.groupCollapsed(game.i18n.format('SCENE-PACKER.importer.converting-references', {
@@ -619,14 +557,8 @@ export default class MoulinetteImporter extends FormApplication {
         if (folderIDs.length) {
           await MoulinetteImporter.CreateFolders(folderIDs, this.folderData);
         }
-        if (CONSTANTS.IsV12orNewer()) {
-          // Run via the .fromImport method as that migrates data from old game versions since v12.
-          await Macro.createDocuments(await Promise.all(documents.map(async d => Macro.fromImport(d))), { keepId: true });
-        } else {
-          // Run via the .fromSource method as that operates in a non-strict validation format, allowing
-          // for older formats to still be parsed in most cases.
-          await Macro.createDocuments(documents.map(d => Macro.fromSource(d).toObject()), { keepId: true });
-        }
+        // Run via the .fromImport method as that migrates data from old game versions since v12.
+        await Macro.createDocuments(await Promise.all(documents.map(async d => Macro.fromImport(d))), { keepId: true });
       }
     }
 
@@ -685,14 +617,8 @@ export default class MoulinetteImporter extends FormApplication {
 
         documents = documents.filter(d => !existingDocuments.some(e => e._id === d._id));
         if (documents.length) {
-          if (CONSTANTS.IsV12orNewer()) {
-            // Run via the .fromImport method as that migrates data from old game versions.
-            await Playlist.createDocuments(await Promise.all(documents.map(async d => Playlist.fromImport(d))), { keepId: true });
-          } else {
-            // Run via the .fromSource method as that operates in a non-strict validation format, allowing
-            // for older formats to still be parsed in most cases.
-            await Playlist.createDocuments(documents.map(d => Playlist.fromSource(d).toObject()), { keepId: true });
-          }
+          // Run via the .fromImport method as that migrates data from old game versions.
+          await Playlist.createDocuments(await Promise.all(documents.map(async d => Playlist.fromImport(d))), { keepId: true });
         }
       }
     }
@@ -720,14 +646,8 @@ export default class MoulinetteImporter extends FormApplication {
         if (folderIDs.length) {
           await MoulinetteImporter.CreateFolders(folderIDs, this.folderData);
         }
-        if (CONSTANTS.IsV12orNewer()) {
-          // Run via the .fromImport method as that migrates data from old game versions.
-          await Cards.createDocuments(await Promise.all(documents.map(async d => Cards.fromImport(d))), { keepId: true });
-        } else {
-          // Run via the .fromSource method as that operates in a non-strict validation format, allowing
-          // for older formats to still be parsed in most cases.
-          await Cards.createDocuments(documents.map(d => Cards.fromSource(d).toObject()), { keepId: true });
-        }
+        // Run via the .fromImport method as that migrates data from old game versions.
+        await Cards.createDocuments(await Promise.all(documents.map(async d => Cards.fromImport(d))), { keepId: true });
       }
     }
 
@@ -755,14 +675,8 @@ export default class MoulinetteImporter extends FormApplication {
           await MoulinetteImporter.CreateFolders(folderIDs, this.folderData);
         }
         let created = [];
-        if (CONSTANTS.IsV12orNewer()) {
-          // Run via the .fromImport method as that migrates data from old game versions.
-          created = await RollTable.createDocuments(await Promise.all(documents.map(async d => RollTable.fromImport(d))), { keepId: true });
-        } else {
-          // Run via the .fromSource method as that operates in a non-strict validation format, allowing
-          // for older formats to still be parsed in most cases.
-          created = await RollTable.createDocuments(documents.map(d => RollTable.fromSource(d).toObject()), { keepId: true });
-        }
+        // Run via the .fromImport method as that migrates data from old game versions.
+        created = await RollTable.createDocuments(await Promise.all(documents.map(async d => RollTable.fromImport(d))), { keepId: true });
 
         // Check for compendium references within the roll tables and update them to local world references
         console.groupCollapsed(game.i18n.format('SCENE-PACKER.importer.converting-references', {
@@ -777,19 +691,11 @@ export default class MoulinetteImporter extends FormApplication {
               continue;
             }
 
-            if (CONSTANTS.IsV10orNewer()) {
-              await table.updateEmbeddedDocuments('TableResult', {
-                _id: tableUpdate.embeddedId,
-                documentCollection: tableUpdate.collection,
-                documentId: tableUpdate.resultId,
-              });
-            } else {
-              await table.updateEmbeddedDocuments('TableResult', {
-                _id: tableUpdate.embeddedId,
-                collection: tableUpdate.collection,
-                resultId: tableUpdate.resultId,
-              });
-            }
+            await table.updateEmbeddedDocuments('TableResult', {
+              _id: tableUpdate.embeddedId,
+              documentCollection: tableUpdate.collection,
+              documentId: tableUpdate.resultId,
+            });
           }
         }
         console.groupEnd();
@@ -862,19 +768,13 @@ export default class MoulinetteImporter extends FormApplication {
           if (folderIDs.length) {
             await MoulinetteImporter.CreateFolders(folderIDs, this.folderData);
           }
-          if (CONSTANTS.IsV12orNewer()) {
-            // Run via the .fromImport method as that migrates data from old game versions.
-            await CONFIG[type].documentClass.createDocuments(await Promise.all(documents.map(async d => CONFIG[type].documentClass.fromImport(d))), { keepId: true });
-          } else {
-            // Run via the .fromSource method as that operates in a non-strict validation format, allowing
-            // for older formats to still be parsed in most cases.
-            await CONFIG[type].documentClass.createDocuments(documents.map(d => CONFIG[type].documentClass.fromSource(d).toObject()), { keepId: true });
-          }
+          // Run via the .fromImport method as that migrates data from old game versions.
+          await CONFIG[type].documentClass.createDocuments(await Promise.all(documents.map(async d => CONFIG[type].documentClass.fromImport(d))), { keepId: true });
         }
       }
 
       if (unrelatedDataSheet.HasUnrelatedData()) {
-        unrelatedDataSheet.render(true, {});
+        unrelatedDataSheet.render({force: true});
       }
     }
 
@@ -883,7 +783,7 @@ export default class MoulinetteImporter extends FormApplication {
       if (!this.sceneID || didCreateWelcomeJournal) {
         const welcomeJournal = await game.journal.get(this.scenePackerInfo.welcome_journal);
         if (welcomeJournal?.sheet) {
-          welcomeJournal.sheet.render(true, {});
+          welcomeJournal.sheet.render(true);
         }
       }
     }
@@ -903,12 +803,15 @@ export default class MoulinetteImporter extends FormApplication {
       info: this.scenePackerInfo,
     });
 
-    Dialog.prompt({
-      title: game.i18n.localize('SCENE-PACKER.importer.name'),
+    DialogV2.prompt({
+      window: {title: 'SCENE-PACKER.importer.name'},
       content: game.i18n.localize('SCENE-PACKER.importer.complete-content'),
-      callback: () => {
-        window.location.reload();
-      }
+      ok: {
+        callback: () => {
+          window.location.reload();
+        },
+      },
+      rejectClose: false,
     });
   }
 
@@ -929,7 +832,7 @@ export default class MoulinetteImporter extends FormApplication {
     if (processState.message) {
       this.processingMessage += processState.message;
     }
-    return this._render(false, {});
+    return this.render();
   }
 
   /**
@@ -1144,7 +1047,7 @@ export default class MoulinetteImporter extends FormApplication {
 
       if (collection.documentName === 'Playlist') {
         const playlist = collection.get(a._id);
-        const sounds = playlist?.sounds ?? playlist?.data?.sounds;
+        const sounds = playlist?.sounds;
         if (sounds?.size) {
           // Include the playlist if any of the sounds aren't in the collection's playlist sounds.
           return a.sounds.map(s => s._id).some(id => !sounds.has(id));
@@ -1241,14 +1144,8 @@ export default class MoulinetteImporter extends FormApplication {
     }
 
     if (createData.length) {
-      if (CONSTANTS.IsV12orNewer()) {
-        // Run via the .fromImport method as that migrates data from old game versions.
-        await Folder.createDocuments(await Promise.all(createData.map(async d => Folder.fromImport(d))), { keepId: true });
-      } else {
-        // Run via the .fromSource method as that operates in a non-strict validation format, allowing
-        // for older formats to still be parsed in most cases.
-        await Folder.createDocuments(createData.map(d => Folder.fromSource(d).toObject()), { keepId: true });
-      }
+      // Run via the .fromImport method as that migrates data from old game versions.
+      await Folder.createDocuments(await Promise.all(createData.map(async d => Folder.fromImport(d))), { keepId: true });
     }
   }
 
@@ -1266,10 +1163,8 @@ export default class MoulinetteImporter extends FormApplication {
         bar = MoulinetteImporter.#progressBar = ui.notifications.info(name, {progress: true});
       }
       bar.update({message: name, pct: Math.clamp(progress, 0, 100) / 100});
-    } else if (typeof SceneNavigation.displayProgressBar === 'function') {
+    } else {
       SceneNavigation.displayProgressBar({label: name, pct: progress});
-    } else if (typeof SceneNavigation._onLoadProgress === 'function') {
-      SceneNavigation._onLoadProgress(name, progress);
     }
   }
 }

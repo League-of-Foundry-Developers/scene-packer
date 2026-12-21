@@ -19,8 +19,7 @@ export async function ExtractJournalEntryAssets(journal) {
     return data;
   }
 
-  const journalData = CONSTANTS.IsV10orNewer() ? journal : journal.data;
-  if (journalData.img) {
+  if (journal.img) {
     await data.AddAsset({
       id: journal.id,
       key: 'img',
@@ -28,13 +27,13 @@ export async function ExtractJournalEntryAssets(journal) {
       parentType: journal.documentName,
       documentType: journal.documentName,
       location: AssetReport.Locations.JournalImage,
-      asset: journalData.img,
+      asset: journal.img,
     });
   }
 
-  if (journalData.content) {
+  if (journal.content) {
     const doc = new DOMParser().parseFromString(
-      journalData.content,
+      journal.content,
       'text/html'
     );
     const images = doc.getElementsByTagName('img');
@@ -53,8 +52,8 @@ export async function ExtractJournalEntryAssets(journal) {
     }
   }
 
-  if (journalData.pages) {
-    for (const page of journalData.pages) {
+  if (journal.pages) {
+    for (const page of journal.pages) {
       if (page.type === 'image' && page.src) {
         await data.AddAsset({
           id: page.id,
@@ -114,8 +113,7 @@ export async function ExtractQuickEncounterAssets(journal) {
 
   let quickEncounter = {};
   const path = 'flags.quick-encounters.quickEncounter';
-  const journalData = CONSTANTS.IsV10orNewer() ? journal : journal.data;
-  const quickEncounterData = foundry.utils.getProperty(journalData, path);
+  const quickEncounterData = foundry.utils.getProperty(journal, path);
   if (!quickEncounterData) {
     return data;
   }
@@ -213,8 +211,7 @@ export async function ExtractMonksEnhancedJournalAssets(journal) {
     return data;
   }
 
-  const journalData = CONSTANTS.IsV10orNewer() ? journal : journal.data;
-  const enhancedJournalData = foundry.utils.getProperty(journalData, 'flags.monks-enhanced-journal');
+  const enhancedJournalData = foundry.utils.getProperty(journal, 'flags.monks-enhanced-journal');
   if (!enhancedJournalData) {
     return data;
   }

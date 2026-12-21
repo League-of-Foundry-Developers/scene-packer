@@ -1,0 +1,53 @@
+_id: l4B4aob1n9tM2DJv
+name: Packing your Scenes
+folder: null
+sort: 0
+flags:
+  core:
+    sourceId: JournalEntry.fN4rFcgk779mLs5l
+  scene-packer:
+    sourceId: JournalEntry.fN4rFcgk779mLs5l
+pages:
+  - name: Packing your Scenes
+    type: text
+    title:
+      show: false
+      level: 1
+    text:
+      format: 1
+      content: "<p>To pack your scene ready for distribution:</p>\n<ol>\n<li>Enable the\_<code>Scene Packer context menu</code>\_in Module Settings.</li>\n<li>Build your scene as normal, adding Actors and Journal Pins where you'd like.</li>\n<li>Export your Scenes/Actors/Journals/Roll Tables/Items/Macros/Playlists to your compendiums as normal.</li>\n<li>Run the script to @Compendium[scene-packer.macros.IeiuU5QSNgwJygTL]{Relink compendium journal entries} to fix up the journal compendium linking (see section below)</li>\n<li>Right click on your Scene in the Scenes Directory and choose \"Pack Scene Data\".</li>\n<li><strong>Important step that is often missed:</strong> Export your Scene/s to your compendium again (replacing your existing entry, merging by name to retain the ID reference).</li>\n<li>Run the @Compendium[scene-packer.macros.mkNKay70v790Fu4h]{Show asset report} macro against your module to verify that all of your assets will work for your users when imported into their world.</li>\n</ol>\n<p><img src=\"https://github.com/League-of-Foundry-Developers/scene-packer/raw/main/scene-context-menu.png\" width=\"295\" height=\"446\" /></p>"
+    _stats:
+      coreVersion: '12.343'
+      systemId: null
+      systemVersion: null
+      createdTime: null
+      modifiedTime: null
+      lastModifiedBy: null
+      compendiumSource: null
+      duplicateSource: null
+    _id: 1GdGv2czmPfjpNR0
+    system: {}
+    image: {}
+    video:
+      controls: true
+      volume: 0.5
+    src: null
+    sort: 0
+    ownership:
+      default: -1
+    flags: {}
+    _key: '!journal.pages!l4B4aob1n9tM2DJv.1GdGv2czmPfjpNR0'
+_stats:
+  coreVersion: '12.343'
+  systemId: null
+  systemVersion: null
+  createdTime: null
+  modifiedTime: null
+  lastModifiedBy: null
+  compendiumSource: null
+  duplicateSource: null
+ownership:
+  default: 0
+  XKmxUPdkcWMuKdfu: 3
+_key: '!journal!l4B4aob1n9tM2DJv'
+categories: []

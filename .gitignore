@@ -1,5 +1,7 @@
 .idea/
 languages/untranslated.json
 foundry.js
-package.json
+scripts/lib/mime/package.json
 .DS_Store
+packs/*
+!packs/_src/

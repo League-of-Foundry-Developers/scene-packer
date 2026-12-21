@@ -1,4 +1,4 @@
-<form autocomplete="off">
+<div>
   <h1>
     {{localize 'SCENE-PACKER.asset-report.name'}}
     {{#if sceneName}}
@@ -14,7 +14,7 @@
   <nav class="list-filters">
     <input type="text" name="search" placeholder="{{localize 'SCENE-PACKER.asset-report.module-select.search'}}"
            value=""/>
-    <button type="button" class="expand">
+    <button type="button" class="expand" data-action="expand">
       <i class="fa {{#if expanded}}fa-angle-double-down{{ else }}fa-angle-double-up{{/if}}"></i>
     </button>
   </nav>
@@ -63,8 +63,8 @@
     <button type="submit" name="submit" value="1">
       <i class="fas fa-check"></i> {{localize 'Next'}}
     </button>
-    <button type="button" name="cancel">
+    <button type="button" name="cancel" data-action="cancel">
       <i class="fas fa-times"></i> {{localize 'Cancel'}}
     </button>
   </footer>
-</form>
+</div>

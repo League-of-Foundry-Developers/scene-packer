@@ -81,8 +81,7 @@ export function ExtractRelatedQuickEncounterData(journal) {
 
   let quickEncounter = {};
   const path = 'flags.quick-encounters.quickEncounter';
-  const journalData = CONSTANTS.IsV10orNewer() ? journal : journal.data;
-  const quickEncounterData = foundry.utils.getProperty(journalData, path);
+  const quickEncounterData = foundry.utils.getProperty(journal, path);
   if (!quickEncounterData) {
     return relatedData;
   }
@@ -152,8 +151,7 @@ export function ExtractRelatedEnhancedJournalData(journal) {
   }
 
   const path = 'flags.monks-enhanced-journal';
-  const journalData = CONSTANTS.IsV10orNewer() ? journal : journal.data;
-  const enhancedJournalData = foundry.utils.getProperty(journalData, path);
+  const enhancedJournalData = foundry.utils.getProperty(journal, path);
   if (!enhancedJournalData) {
     return relatedData;
   }

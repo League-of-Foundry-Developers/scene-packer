@@ -1,0 +1,56 @@
+name: Bulk Unpack Scenes
+type: script
+author: xSwMQP4A8LjT1qsd
+img: icons/svg/up.svg
+scope: global
+command: |-
+  // This macro will unpack any scenes in your world that have
+  // packed data. It can be used to prevent you needing to go
+  // through activating each scene one by one.
+  (async () => {
+    ScenePacker.PromptForInstance().then(async instance => {
+      if (!instance?.moduleName) {
+        return;
+      }
+
+      const scenes = [];
+      for (const scene of game.scenes) {
+        if (ScenePacker.HasPackedData(scene, instance.moduleName)) {
+          scenes.push(scene);
+        }
+      }
+      if (!scenes.length) {
+        return ui.notifications.info(`There are no scenes that need unpacking in "${instance.moduleName}".`);
+      }
+
+      ui.notifications.info(`Unpacking ${scenes.length} scenes in "${instance.moduleName}".`);
+      console.log(`Unpacking ${scenes.length} scenes in "${instance.moduleName}".`);
+      for (const scene of scenes) {
+        await instance.ProcessScene(scene, {showLinkedJournal: false, showUI: false});
+      }
+      ui.notifications.info(`Done. Unpacked ${scenes.length} scenes in "${instance.moduleName}".`);
+      console.log(`Done. Unpacked ${scenes.length} scenes in "${instance.moduleName}".`);
+    })
+  })();
+folder: null
+sort: 0
+flags:
+  scene-packer:
+    hash: 013cdcf87f0a7771fdc86d1201d06f4d48facd43
+    sourceId: Macro.EKufWVdIaK6oCGSA
+  core:
+    sourceId: Macro.F7vTa4gVwxXpXzUM
+_id: yHihw7i94MaqYKQj
+_stats:
+  coreVersion: '12.343'
+  systemId: null
+  systemVersion: null
+  createdTime: null
+  modifiedTime: null
+  lastModifiedBy: null
+  compendiumSource: null
+  duplicateSource: null
+ownership:
+  default: 0
+  xSwMQP4A8LjT1qsd: 3
+_key: '!macros!yHihw7i94MaqYKQj'

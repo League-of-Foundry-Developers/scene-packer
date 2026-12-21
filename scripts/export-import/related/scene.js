@@ -1,4 +1,3 @@
-import {CONSTANTS} from '../../constants.js';
 import {ExtractRelatedActiveTileData} from './active-tiles.js';
 import {RelatedData} from './related-data.js';
 
@@ -24,24 +23,21 @@ export function ExtractRelatedSceneData(scene) {
     relatedData.AddRelation(uuid, {uuid: `Playlist.${scene.playlist.id}`, path: 'playlist'});
   }
 
-  const sceneData = CONSTANTS.IsV10orNewer() ? scene : scene.data;
-  const notes = sceneData.notes.map(n => {
-    const noteData = CONSTANTS.IsV10orNewer() ? n : n.data;
-    return {uuid: `JournalEntry.${noteData.entryId}`, path: 'notes'};
+  const notes = scene.notes.map(n => {
+    return {uuid: `JournalEntry.${n.entryId}`, path: 'notes'};
   }).filter(d => d);
   if (notes.length) {
     relatedData.AddRelations(uuid, notes);
   }
 
-  const tokens = sceneData.tokens.map(t => {
-    const tokenData = CONSTANTS.IsV10orNewer() ? t : t.data;
-    return {uuid: `Actor.${tokenData.actorId}`, path: 'tokens'};
+  const tokens = scene.tokens.map(t => {
+    return {uuid: `Actor.${t.actorId}`, path: 'tokens'};
   }).filter(d => d);
   if (tokens.length) {
     relatedData.AddRelations(uuid, tokens);
   }
 
-  relatedData.AddRelatedData(ExtractRelatedActiveTileData(sceneData?.tiles, uuid));
+  relatedData.AddRelatedData(ExtractRelatedActiveTileData(scene?.tiles, uuid));
 
   return relatedData;
 }

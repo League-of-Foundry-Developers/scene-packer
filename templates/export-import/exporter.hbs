@@ -1,31 +1,20 @@
 {{#*inline "folderPartial"}}
-  {{#if isV9}}
-    <li class="directory-item folder flexcol {{#unless folder.expanded}}collapsed{{/unless}}"
-        data-folder-id="{{folder.id}}" data-folder-depth="{{folder.depth}}">
-  {{else}}
     <li class="directory-item folder flexcol {{#unless folder.folder.expanded}}collapsed{{/unless}}"
         data-folder-id="{{folder.folder.id}}" data-folder-depth="{{folder.folder.depth}}">
-  {{/if}}
     <header class="folder-header flexrow" style="background-color: {{folder.data.color}}">
       <h3>
-        <input type="checkbox" data-type="Folder" data-folder-type="{{#if isV9}}{{folder.type}}{{else}}{{folder.folder.type}}{{/if}}" value="{{#if isV9}}{{folder.id}}{{else}}{{folder.folder.id}}{{/if}}">
-    <i class="fas fa-folder-open fa-fw"></i>{{#if isV9}}{{folder.name}}{{else}}{{folder.folder.name}}{{/if}}
+        <input type="checkbox" data-type="Folder" data-folder-type="{{folder.folder.type}}" value="{{folder.folder.id}}">
+    <i class="fas fa-folder-open fa-fw"></i>{{folder.folder.name}}
       </h3>
     </header>
 
     <ol class="subdirectory">
       {{~#each folder.children as |child i|}}
-        {{> folderPartial folder=child user=../user isV9=../isV9}}
+        {{> folderPartial folder=child user=../user}}
       {{/each}}
-      {{#if isV9}}
-        {{#each folder.content}}
-          {{> entityPartial}}
-        {{/each~}}
-      {{else}}
-        {{#each folder.documents}}
-          {{> entityPartial}}
-        {{/each~}}
-      {{/if}}
+      {{#each folder.documents}}
+        {{> entityPartial}}
+      {{/each~}}
     </ol>
   </li>
 {{/inline}}
@@ -53,17 +42,17 @@
   </li>
 {{/inline}}
 
-<form>
+<div>
   <nav class="sheet-tabs tabs" data-group="sections">
-    <a class="item" data-tab="scenes"><i class="fas fa-map"></i> {{localize 'SCENE-PACKER.exporter.tabs.scenes'}}</a>
-    <a class="item" data-tab="actors"><i class="fas fa-users"></i> {{localize 'SCENE-PACKER.exporter.tabs.actors'}}</a>
-    <a class="item" data-tab="items"><i class="fas fa-suitcase"></i> {{localize 'SCENE-PACKER.exporter.tabs.items'}}</a>
-    <a class="item" data-tab="journals"><i class="fas fa-book-open"></i> {{localize 'SCENE-PACKER.exporter.tabs.journals'}}</a>
-    <a class="item" data-tab="tables"><i class="fas fa-th-list"></i> {{localize 'SCENE-PACKER.exporter.tabs.tables'}}</a>
-    {{#if supportsCards}}<a class="item" data-tab="cards"><i class="fas fa-id-badge"></i> {{localize 'SCENE-PACKER.exporter.tabs.cards'}}</a>{{/if}}
-    <a class="item" data-tab="playlists"><i class="fas fa-music"></i> {{localize 'SCENE-PACKER.exporter.tabs.playlists'}}</a>
-    <a class="item" data-tab="macros"><i class="fas fa-plug"></i> {{localize 'SCENE-PACKER.exporter.tabs.macros'}}</a>
-    <a class="item" data-tab="options"><i class="fas fa-cogs"></i> {{localize 'SCENE-PACKER.exporter.tabs.options'}}</a>
+    <a class="item" data-action="tab" data-group="sections" data-tab="scenes"><i class="fas fa-map"></i> {{localize 'SCENE-PACKER.exporter.tabs.scenes'}}</a>
+    <a class="item" data-action="tab" data-group="sections" data-tab="actors"><i class="fas fa-users"></i> {{localize 'SCENE-PACKER.exporter.tabs.actors'}}</a>
+    <a class="item" data-action="tab" data-group="sections" data-tab="items"><i class="fas fa-suitcase"></i> {{localize 'SCENE-PACKER.exporter.tabs.items'}}</a>
+    <a class="item" data-action="tab" data-group="sections" data-tab="journals"><i class="fas fa-book-open"></i> {{localize 'SCENE-PACKER.exporter.tabs.journals'}}</a>
+    <a class="item" data-action="tab" data-group="sections" data-tab="tables"><i class="fas fa-th-list"></i> {{localize 'SCENE-PACKER.exporter.tabs.tables'}}</a>
+    <a class="item" data-action="tab" data-group="sections" data-tab="cards"><i class="fas fa-id-badge"></i> {{localize 'SCENE-PACKER.exporter.tabs.cards'}}</a>
+    <a class="item" data-action="tab" data-group="sections" data-tab="playlists"><i class="fas fa-music"></i> {{localize 'SCENE-PACKER.exporter.tabs.playlists'}}</a>
+    <a class="item" data-action="tab" data-group="sections" data-tab="macros"><i class="fas fa-plug"></i> {{localize 'SCENE-PACKER.exporter.tabs.macros'}}</a>
+    <a class="item" data-action="tab" data-group="sections" data-tab="options"><i class="fas fa-cogs"></i> {{localize 'SCENE-PACKER.exporter.tabs.options'}}</a>
   </nav>
 
   <section class="content directory">
@@ -73,24 +62,18 @@
         <div class="header-search flexrow">
           <i class="fas fa-search"></i>
           <input type="text" name="search" value="" placeholder="{{localize 'SCENE-PACKER.exporter.search.scenes'}}" autocomplete="off"/>
-          <a class="header-control toggle-all" title="{{localize 'SCENE-PACKER.exporter.toggle-checkboxes'}}" data-state="0"><i class="fas fa-check-square"></i></a>
-          <a class="header-control collapse-all" title="{{localize 'FOLDER.Collapse'}}"><i class="fas fa-sort-amount-up"></i></a>
+          <a class="header-control toggle-all" data-action="toggleAll" title="{{localize 'SCENE-PACKER.exporter.toggle-checkboxes'}}" data-state="0"><i class="fas fa-check-square"></i></a>
+          <a class="header-control collapse-all" data-action="collapseAll" title="{{localize 'FOLDER.Collapse'}}"><i class="fas fa-sort-amount-up"></i></a>
         </div>
       </header>
 
       <ol class="directory-list" data-entity="Scene">
         {{~#each scenes.tree.children as |f fi|}}
-          {{> folderPartial folder=f user=../user isV9=../isV9}}
+          {{> folderPartial folder=f user=../user}}
         {{/each}}
-        {{#if isV9}}
-          {{#each scenes.tree.content}}
-            {{> entityPartial}}
-          {{/each~}}
-        {{else}}
-          {{#each scenes.tree.documents}}
-            {{> entityPartial}}
-          {{/each~}}
-        {{/if}}
+        {{#each scenes.tree.documents}}
+          {{> entityPartial}}
+        {{/each~}}
       </ol>
     </div>
 
@@ -99,24 +82,18 @@
         <div class="header-search flexrow">
           <i class="fas fa-search"></i>
           <input type="text" name="search" value="" placeholder="{{localize 'SCENE-PACKER.exporter.search.actors'}}" autocomplete="off"/>
-          <a class="header-control toggle-all" title="{{localize 'SCENE-PACKER.exporter.toggle-checkboxes'}}" data-state="0"><i class="fas fa-check-square"></i></a>
-          <a class="header-control collapse-all" title="{{localize 'FOLDER.Collapse'}}"><i class="fas fa-sort-amount-up"></i></a>
+          <a class="header-control toggle-all" data-action="toggleAll" title="{{localize 'SCENE-PACKER.exporter.toggle-checkboxes'}}" data-state="0"><i class="fas fa-check-square"></i></a>
+          <a class="header-control collapse-all" data-action="collapseAll" title="{{localize 'FOLDER.Collapse'}}"><i class="fas fa-sort-amount-up"></i></a>
         </div>
       </header>
 
       <ol class="directory-list" data-entity="Actor">
         {{~#each actors.tree.children as |f fi|}}
-          {{> folderPartial folder=f user=../user isV9=../isV9}}
+          {{> folderPartial folder=f user=../user}}
         {{/each}}
-        {{#if isV9}}
-          {{#each actors.tree.content}}
-            {{> entityPartial}}
-          {{/each~}}
-        {{else}}
-          {{#each actors.tree.documents}}
-            {{> entityPartial}}
-          {{/each~}}
-        {{/if}}
+        {{#each actors.tree.documents}}
+          {{> entityPartial}}
+        {{/each~}}
       </ol>
     </div>
 
@@ -125,24 +102,18 @@
         <div class="header-search flexrow">
           <i class="fas fa-search"></i>
           <input type="text" name="search" value="" placeholder="{{localize 'SCENE-PACKER.exporter.search.items'}}" autocomplete="off"/>
-          <a class="header-control toggle-all" title="{{localize 'SCENE-PACKER.exporter.toggle-checkboxes'}}" data-state="0"><i class="fas fa-check-square"></i></a>
-          <a class="header-control collapse-all" title="{{localize 'FOLDER.Collapse'}}"><i class="fas fa-sort-amount-up"></i></a>
+          <a class="header-control toggle-all" data-action="toggleAll" title="{{localize 'SCENE-PACKER.exporter.toggle-checkboxes'}}" data-state="0"><i class="fas fa-check-square"></i></a>
+          <a class="header-control collapse-all" data-action="collapseAll" title="{{localize 'FOLDER.Collapse'}}"><i class="fas fa-sort-amount-up"></i></a>
         </div>
       </header>
 
       <ol class="directory-list" data-entity="Item">
         {{~#each items.tree.children as |f fi|}}
-          {{> folderPartial folder=f user=../user isV9=../isV9}}
+          {{> folderPartial folder=f user=../user}}
         {{/each}}
-        {{#if isV9}}
-          {{#each items.tree.content}}
-            {{> entityPartial}}
-          {{/each~}}
-        {{else}}
-          {{#each items.tree.documents}}
-            {{> entityPartial}}
-          {{/each~}}
-        {{/if}}
+        {{#each items.tree.documents}}
+          {{> entityPartial}}
+        {{/each~}}
       </ol>
     </div>
 
@@ -151,24 +122,18 @@
         <div class="header-search flexrow">
           <i class="fas fa-search"></i>
           <input type="text" name="search" value="" placeholder="{{localize 'SCENE-PACKER.exporter.search.journals'}}" autocomplete="off"/>
-          <a class="header-control toggle-all" title="{{localize 'SCENE-PACKER.exporter.toggle-checkboxes'}}" data-state="0"><i class="fas fa-check-square"></i></a>
-          <a class="header-control collapse-all" title="{{localize 'FOLDER.Collapse'}}"><i class="fas fa-sort-amount-up"></i></a>
+          <a class="header-control toggle-all" data-action="toggleAll" title="{{localize 'SCENE-PACKER.exporter.toggle-checkboxes'}}" data-state="0"><i class="fas fa-check-square"></i></a>
+          <a class="header-control collapse-all" data-action="collapseAll" title="{{localize 'FOLDER.Collapse'}}"><i class="fas fa-sort-amount-up"></i></a>
         </div>
       </header>
 
       <ol class="directory-list" data-entity="JournalEntry">
         {{~#each journals.tree.children as |f fi|}}
-          {{> folderPartial folder=f user=../user isV9=../isV9}}
+          {{> folderPartial folder=f user=../user}}
         {{/each}}
-        {{#if isV9}}
-          {{#each journals.tree.content}}
-            {{> entityPartial}}
-          {{/each~}}
-        {{else}}
-          {{#each journals.tree.documents}}
-            {{> entityPartial}}
-          {{/each~}}
-        {{/if}}
+        {{#each journals.tree.documents}}
+          {{> entityPartial}}
+        {{/each~}}
       </ol>
     </div>
 
@@ -177,24 +142,18 @@
         <div class="header-search flexrow">
           <i class="fas fa-search"></i>
           <input type="text" name="search" value="" placeholder="{{localize 'SCENE-PACKER.exporter.search.tables'}}" autocomplete="off"/>
-          <a class="header-control toggle-all" title="{{localize 'SCENE-PACKER.exporter.toggle-checkboxes'}}" data-state="0"><i class="fas fa-check-square"></i></a>
-          <a class="header-control collapse-all" title="{{localize 'FOLDER.Collapse'}}"><i class="fas fa-sort-amount-up"></i></a>
+          <a class="header-control toggle-all" data-action="toggleAll" title="{{localize 'SCENE-PACKER.exporter.toggle-checkboxes'}}" data-state="0"><i class="fas fa-check-square"></i></a>
+          <a class="header-control collapse-all" data-action="collapseAll" title="{{localize 'FOLDER.Collapse'}}"><i class="fas fa-sort-amount-up"></i></a>
         </div>
       </header>
 
       <ol class="directory-list" data-entity="RollTable">
         {{~#each tables.tree.children as |f fi|}}
-          {{> folderPartial folder=f user=../user isV9=../isV9}}
+          {{> folderPartial folder=f user=../user}}
         {{/each}}
-        {{#if isV9}}
-          {{#each tables.tree.content}}
-            {{> entityPartial}}
-          {{/each~}}
-        {{else}}
-          {{#each tables.tree.documents}}
-            {{> entityPartial}}
-          {{/each~}}
-        {{/if}}
+        {{#each tables.tree.documents}}
+          {{> entityPartial}}
+        {{/each~}}
       </ol>
     </div>
 
@@ -203,24 +162,18 @@
         <div class="header-search flexrow">
           <i class="fas fa-search"></i>
           <input type="text" name="search" value="" placeholder="{{localize 'SCENE-PACKER.exporter.search.playlists'}}" autocomplete="off"/>
-          <a class="header-control toggle-all" title="{{localize 'SCENE-PACKER.exporter.toggle-checkboxes'}}" data-state="0"><i class="fas fa-check-square"></i></a>
-          <a class="header-control collapse-all" title="{{localize 'FOLDER.Collapse'}}"><i class="fas fa-sort-amount-up"></i></a>
+          <a class="header-control toggle-all" data-action="toggleAll" title="{{localize 'SCENE-PACKER.exporter.toggle-checkboxes'}}" data-state="0"><i class="fas fa-check-square"></i></a>
+          <a class="header-control collapse-all" data-action="collapseAll" title="{{localize 'FOLDER.Collapse'}}"><i class="fas fa-sort-amount-up"></i></a>
         </div>
       </header>
 
       <ol class="directory-list" data-entity="Playlist">
         {{~#each playlists.tree.children as |f fi|}}
-          {{> folderPartial folder=f user=../user isV9=../isV9}}
+          {{> folderPartial folder=f user=../user}}
         {{/each}}
-        {{#if isV9}}
-          {{#each playlists.tree.content}}
-            {{> entityPartial}}
-          {{/each~}}
-        {{else}}
-          {{#each playlists.tree.documents}}
-            {{> entityPartial}}
-          {{/each~}}
-        {{/if}}
+        {{#each playlists.tree.documents}}
+          {{> entityPartial}}
+        {{/each~}}
       </ol>
     </div>
 
@@ -229,24 +182,18 @@
         <div class="header-search flexrow">
           <i class="fas fa-search"></i>
           <input type="text" name="search" value="" placeholder="{{localize 'SCENE-PACKER.exporter.search.cards'}}" autocomplete="off"/>
-          <a class="header-control toggle-all" title="{{localize 'SCENE-PACKER.exporter.toggle-checkboxes'}}" data-state="0"><i class="fas fa-check-square"></i></a>
-          <a class="header-control collapse-all" title="{{localize 'FOLDER.Collapse'}}"><i class="fas fa-sort-amount-up"></i></a>
+          <a class="header-control toggle-all" data-action="toggleAll" title="{{localize 'SCENE-PACKER.exporter.toggle-checkboxes'}}" data-state="0"><i class="fas fa-check-square"></i></a>
+          <a class="header-control collapse-all" data-action="collapseAll" title="{{localize 'FOLDER.Collapse'}}"><i class="fas fa-sort-amount-up"></i></a>
         </div>
       </header>
 
       <ol class="directory-list" data-entity="Cards">
         {{~#each cards.tree.children as |f fi|}}
-          {{> folderPartial folder=f user=../user isV9=../isV9}}
+          {{> folderPartial folder=f user=../user}}
         {{/each}}
-        {{#if isV9}}
-          {{#each cards.tree.content}}
-            {{> entityPartial}}
-          {{/each~}}
-        {{else}}
-          {{#each cards.tree.documents}}
-            {{> entityPartial}}
-          {{/each~}}
-        {{/if}}
+        {{#each cards.tree.documents}}
+          {{> entityPartial}}
+        {{/each~}}
       </ol>
     </div>
 
@@ -255,24 +202,18 @@
         <div class="header-search flexrow">
           <i class="fas fa-search"></i>
           <input type="text" name="search" value="" placeholder="{{localize 'SCENE-PACKER.exporter.search.macros'}}" autocomplete="off"/>
-          <a class="header-control toggle-all" title="{{localize 'SCENE-PACKER.exporter.toggle-checkboxes'}}" data-state="0"><i class="fas fa-check-square"></i></a>
-          <a class="header-control collapse-all" title="{{localize 'FOLDER.Collapse'}}"><i class="fas fa-sort-amount-up fa-fw"></i></a>
+          <a class="header-control toggle-all" data-action="toggleAll" title="{{localize 'SCENE-PACKER.exporter.toggle-checkboxes'}}" data-state="0"><i class="fas fa-check-square"></i></a>
+          <a class="header-control collapse-all" data-action="collapseAll" title="{{localize 'FOLDER.Collapse'}}"><i class="fas fa-sort-amount-up fa-fw"></i></a>
         </div>
       </header>
 
       <ol class="directory-list" data-entity="Macro">
         {{~#each macros.tree.children as |f fi|}}
-          {{> folderPartial folder=f user=../user isV9=../isV9}}
+          {{> folderPartial folder=f user=../user}}
         {{/each}}
-        {{#if isV9}}
-          {{#each macros.tree.content}}
-            {{> entityPartial}}
-          {{/each~}}
-        {{else}}
-          {{#each macros.tree.documents}}
-            {{> entityPartial}}
-          {{/each~}}
-        {{/if}}
+        {{#each macros.tree.documents}}
+          {{> entityPartial}}
+        {{/each~}}
       </ol>
     </div>
 
@@ -306,11 +247,7 @@
           <i class="fas fa-question-circle" title="{{localize 'SCENE-PACKER.exporter.options.package-description-help'}}"></i>
         </label>
         <div class="package-description">
-          {{#unless isV9}}
-            {{editor packageDescription target="packageDescription" button=false editable=true owner=true}}
-          {{else}}
-            {{editor content=packageDescription target="packageDescription" button=false editable=true owner=true}}
-          {{/unless}}
+          <prose-mirror id="SP-export-packageDescription" name="packageDescription" value="{{packageDescription}}"></prose-mirror>
         </div>
       </div>
       <div class="form-group file-picker">
@@ -319,8 +256,7 @@
           <i class="fas fa-question-circle" title="{{localize 'SCENE-PACKER.exporter.options.package-cover-help'}}"></i>
         </label>
         <div class="form-fields">
-          <input type="text" id="SP-export-packageCover" name="packageCover" value="{{packageCover}}" placeholder="https://example.com/adventure.png">
-          {{filePicker target="packageCover" type="image"}}
+          <file-picker id="SP-export-packageCover" name="packageCover" type="image" value="{{packageCover}}" placeholder="https://example.com/adventure.png"></file-picker>
         </div>
       </div>
       <div class="form-group">
@@ -388,7 +324,7 @@
         </div>
         <div class="form-group">
           <select id="SP-export-adventureCategory" name="adventureCategory">
-            {{selectOptions adventureCategoryOptions nameAttr="key" labelAttr="label" localize=true blank=""}}
+            {{selectOptions adventureCategoryOptions valueAttr="key" labelAttr="label" localize=true blank=""}}
           </select>
           <input type="number" id="SP-export-duration" name="duration" min="0" value="" placeholder="{{localize 'SCENE-PACKER.exporter.options.adventure-duration-placeholder'}}" autocomplete="off">
         </div>
@@ -423,7 +359,7 @@
               <input type="number" name="playerLevelMax" min="0" value="" placeholder="{{localize 'SCENE-PACKER.exporter.options.adventure-player-level-max-placeholder'}}" autocomplete="off">
               <span class="spacer"></span>
             </div>
-            <i id="SP-export-player-levels-add" class="fas fa-plus-circle" title="{{localize 'SCENE-PACKER.exporter.options.adventure-player-level-add'}}"></i>
+            <i id="SP-export-player-levels-add" class="fas fa-plus-circle" data-action="addPlayerLevel" title="{{localize 'SCENE-PACKER.exporter.options.adventure-player-level-add'}}"></i>
           </div>
         </div>
         <div class="form-group">
@@ -490,7 +426,7 @@
           <div class="form-group">
             <input class="flex3" type="text" id="SP-export-theme" name="themes" value="" placeholder="{{localize 'SCENE-PACKER.exporter.options.adventure-theme-placeholder'}}" autocomplete="off">
             <select id="SP-export-theme-suggestions" name="adventureThemeSuggestions">
-              {{selectOptions adventureThemeSuggestions nameAttr="key" labelAttr="label" localize=true blank="SCENE-PACKER.exporter.options.adventure-tag-suggestions"}}
+              {{selectOptions adventureThemeSuggestions valueAttr="key" labelAttr="label" localize=true blank="SCENE-PACKER.exporter.options.adventure-tag-suggestions"}}
             </select>
           </div>
         </div>
@@ -502,7 +438,7 @@
           <div class="form-group">
             <input class="flex3" type="text" id="SP-export-tags" name="tags" value="" placeholder="{{localize 'SCENE-PACKER.exporter.options.adventure-tags-placeholder'}}" autocomplete="off">
             <select id="SP-export-tags-suggestions" name="adventureTagSuggestions">
-              {{selectOptions adventureTagSuggestions nameAttr="key" labelAttr="label" localize=true blank="SCENE-PACKER.exporter.options.adventure-tag-suggestions"}}
+              {{selectOptions adventureTagSuggestions valueAttr="key" labelAttr="label" localize=true blank="SCENE-PACKER.exporter.options.adventure-tag-suggestions"}}
             </select>
           </div>
         </div>
@@ -515,10 +451,10 @@
           <i class="fas fa-question-circle" title="{{localize 'SCENE-PACKER.exporter.template.help'}}"></i>
         </label>
         <div class="form-fields">
-          <button type="button" class="save-template">
+          <button type="button" class="save-template" data-action="saveTemplate">
             <i class="fas fa-save"></i> {{localize "SCENE-PACKER.exporter.template.save"}}
           </button>
-          <button type="button" class="load-template">
+          <button type="button" class="load-template" data-action="loadTemplate">
             <i class="fas fa-upload"></i> {{localize "SCENE-PACKER.exporter.template.load"}}
           </button>
         </div>
@@ -541,8 +477,8 @@
     <button type="submit" name="submit" value="1">
       <i class="fas fa-check"></i> {{localize 'Next'}}
     </button>
-    <button type="button" name="close">
+    <button type="button" name="close" data-action="close">
       <i class="fas fa-times"></i> {{localize 'Close'}}
     </button>
   </footer>
-</form>
+</div>

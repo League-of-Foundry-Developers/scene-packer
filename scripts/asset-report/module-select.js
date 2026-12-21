@@ -1,24 +1,22 @@
 import AssetReport from '../asset-report.js';
-import {CONSTANTS} from '../constants.js';
+
+const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+const SearchFilterImpl = foundry.applications.ux?.SearchFilter ?? SearchFilter;
 
 /**
  * Module Selection for the Asset Report
  */
-export default class ModuleSelect extends FormApplication {
-  constructor(...args) {
-    const resolve = args.shift();
-    const reject = args.shift();
-    const {mode = AssetReport.Modes.World, scene = null} = args.shift();
-
+export default class ModuleSelect extends HandlebarsApplicationMixin(ApplicationV2) {
+  constructor(resolve, reject, {mode = AssetReport.Modes.World, scene = null} = {}) {
     super();
     this.resolve = resolve;
     this.reject = reject;
     this.mode = mode;
     this.sceneName = scene?.name || '';
-    this._filter = 'all';
     this._expanded = false;
     this._checked = {};
     this._webExternal = true;
+    this._submitted = false;
 
     if (game.modules.get('scene-packer') && ScenePacker?.instances) {
       Object.keys(ScenePacker.instances).forEach(name => {
@@ -26,8 +24,7 @@ export default class ModuleSelect extends FormApplication {
         // Automatically include dependencies too
         const module = game.modules.get(name);
         if (module) {
-          const dependencies = (CONSTANTS.IsV10orNewer() ? module.dependencies : module.data?.dependencies) || [];
-          dependencies.forEach(dep => {
+          (module.dependencies || []).forEach(dep => {
             if (dep?.name) {
               this._checked[dep.name] = true;
             }
@@ -36,48 +33,49 @@ export default class ModuleSelect extends FormApplication {
       });
       this._checked['scene-packer'] = true;
     }
-  }
 
-  /** @inheritdoc */
-  static get defaultOptions() {
-    return foundry.utils.mergeObject(super.defaultOptions, {
-      title: `${game.i18n.localize('SCENE-PACKER.asset-report.name')} - ${game.i18n.localize('SCENE-PACKER.asset-report.module-select.title')}`,
-      id: 'asset-report-module-select',
-      template: 'modules/scene-packer/templates/asset-report/module-select.html',
-      width: 680,
-      height: 'auto',
-      classes: ['asset-report'],
-      scrollY: ['.package-list'],
-      filters: [{inputSelector: 'input[name="search"]', contentSelector: '.package-list'}],
+    this._searchFilter = new SearchFilterImpl({
+      inputSelector: 'input[name="search"]',
+      contentSelector: '.package-list',
+      callback: this._onSearchFilter.bind(this),
     });
   }
 
-  /** @inheritdoc */
-  getData(options) {
-    // Prepare modules
-    const modules = (CONSTANTS.IsV10orNewer() ? game.modules : game.data.modules).map(m => {
-      let mod;
-      if (CONSTANTS.IsV10orNewer()) {
-        mod = m.toObject();
-      } else {
-        mod = m.data.toObject();
-      }
+  /** @inheritDoc */
+  static DEFAULT_OPTIONS = {
+    id: 'asset-report-module-select',
+    tag: 'form',
+    classes: ['asset-report'],
+    window: { title: 'SCENE-PACKER.asset-report.module-select.title' },
+    position: { width: 680 },
+    form: { handler: ModuleSelect.#onSubmit, closeOnSubmit: true },
+    actions: {
+      cancel: function () { return this.close(); },
+      expand: ModuleSelect.prototype._onExpandCollapse,
+    },
+  };
+
+  /** @inheritDoc */
+  static PARTS = {
+    form: { template: 'modules/scene-packer/templates/asset-report/module-select.html', scrollable: ['.package-list'] },
+  };
+
+  /** @inheritDoc */
+  get title() {
+    return `${game.i18n.localize('SCENE-PACKER.asset-report.name')} - ${super.title}`;
+  }
+
+  /** @inheritDoc */
+  async _prepareContext() {
+    const modules = game.modules.map(m => {
+      const mod = m.toObject();
       mod.id = m.id;
       mod.activeModule = m.active;
-      mod.hasPacks = mod.packs.length > 0;
-      mod.hasScripts = mod.scripts.length > 0;
-      mod.hasStyles = mod.styles.length > 0;
-      mod.systemOnly = mod.systems && (mod.systems.indexOf(game.system.id) !== -1);
-      mod.systemTag = game.system.id;
-      mod.incompatible = m.incompatible;
-      mod.unavailable = m.unavailable;
-      mod.dependencies = mod.dependencies ? mod.dependencies.map(d => CONSTANTS.IsV10orNewer() ? d.id : d.name) : null;
+      mod.dependencies = mod.dependencies ? mod.dependencies.map(d => d.id) : null;
       return mod;
     }).sort((a, b) => {
-      const aName = CONSTANTS.IsV10orNewer() ? a.id : a.name;
-      const bName = CONSTANTS.IsV10orNewer() ? b.id : b.name;
-      if (this._checked[aName] !== this._checked[bName]) {
-        return (this._checked[bName] || 0) - (this._checked[aName] || 0);
+      if (this._checked[a.id] !== this._checked[b.id]) {
+        return (this._checked[b.id] || 0) - (this._checked[a.id] || 0);
       }
       if (a.activeModule !== b.activeModule) {
         return b.activeModule - a.activeModule;
@@ -85,7 +83,6 @@ export default class ModuleSelect extends FormApplication {
       return a.title.localeCompare(b.title);
     });
 
-    // Return data for rendering
     return {
       modules,
       expanded: this._expanded,
@@ -95,60 +92,39 @@ export default class ModuleSelect extends FormApplication {
     };
   }
 
-
-  /** @inheritdoc */
-  activateListeners(html) {
-    super.activateListeners(html);
-    html.find('button[name="cancel"]').click(this._cancel.bind(this));
-    html.find('.filter').click(this._onFilterList.bind(this));
-    html.find('button.expand').click(this._onExpandCollapse.bind(this));
-    html.find('#scene-packer-module-select-web-external').on('change', this._onChangeWebExternal.bind(this));
-
-    this._restoreCheckboxState();
+  /** @inheritDoc */
+  _onRender(context, options) {
+    super._onRender(context, options);
+    this.element.querySelector('#scene-packer-module-select-web-external')
+      ?.addEventListener('change', event => this._webExternal = event.currentTarget.checked);
+    for (const [k, v] of Object.entries(this._checked)) {
+      if (this.element.elements[k]) {
+        this.element.elements[k].checked = v;
+      }
+    }
+    this._searchFilter.bind(this.element);
   }
 
-  _cancel() {
-    if (typeof this.reject === 'function') {
+  /** @inheritDoc */
+  _onClose(options) {
+    super._onClose(options);
+    if (!this._submitted && typeof this.reject === 'function') {
       this.reject();
     }
-    return this.close();
   }
 
-  /** @inheritdoc */
-  async _updateObject(event, formData) {
+  static async #onSubmit(event, form, formData) {
     const selections = [];
-    for (let [k, v] of Object.entries(formData)) {
-      if (!k || !v || k === '__scene-packer-web-external') {
+    for (let [k, v] of Object.entries(formData.object)) {
+      if (!k || !v || k === '__scene-packer-web-external' || k === 'search') {
         continue;
       }
       selections.push(k);
     }
 
+    this._submitted = true;
     if (typeof this.resolve === 'function') {
       this.resolve({selections, webExternal: this._webExternal});
-    }
-  }
-
-  /**
-   * Restores the Form UI to the internal checked state
-   * @private
-   */
-  _restoreCheckboxState() {
-    for (let [k, v] of Object.entries(this._checked)) {
-      if (this.form[k]) {
-        this.form[k].checked = v;
-      }
-    }
-  }
-
-  /**
-   * Handle a button-click to deactivate all modules
-   * @private
-   */
-  _onDeactivateAll(event) {
-    event.preventDefault();
-    for (let input of this.element[0].querySelectorAll('input[type="checkbox"]')) {
-      this._checked[input.name] = input.checked = false;
     }
   }
 
@@ -158,38 +134,18 @@ export default class ModuleSelect extends FormApplication {
    */
   _onExpandCollapse(event) {
     event.preventDefault();
+    for (const input of this.element.querySelectorAll('.package-list input[type="checkbox"]')) {
+      this._checked[input.name] = input.checked;
+    }
     this._expanded = !this._expanded;
     this.render();
-  }
-
-  /**
-   * Handle changing whether web assets should be treated as external
-   * @private
-   */
-  _onChangeWebExternal(event) {
-    event.preventDefault();
-    this._webExternal = event.currentTarget.checked;
   }
 
   /**
    * Handle filtering modules
    * @private
    */
-  _onFilterList(event) {
-    event.preventDefault();
-    this._filter = event.target.dataset.filter;
-    this.render();
-  }
-
-
-  /** @inheritdoc */
   _onSearchFilter(event, query, rgx, html) {
-    if (foundry.utils.isNewerVersion('0.8.1', CONSTANTS.Version())) {
-      // rgx and SearchFilter were added in 0.8.1, previously the arguments were
-      // event, query, html
-      html = rgx;
-      rgx = new RegExp(RegExp.escape(query || ''), 'i');
-    }
     for (let li of html.children) {
       if (!query) {
         li.classList.remove('hidden');
@@ -198,14 +154,9 @@ export default class ModuleSelect extends FormApplication {
       const name = li.dataset.moduleName;
       const title = (li.querySelector('.package-title')?.textContent || '').trim();
       const author = (li.querySelector('.author')?.textContent || '').trim();
-      let match = false;
-      if (!foundry.utils.isNewerVersion('0.8.1', CONSTANTS.Version())) {
-        match = rgx.test(SearchFilter.cleanQuery(name)) ||
-          rgx.test(SearchFilter.cleanQuery(title)) ||
-          rgx.test(SearchFilter.cleanQuery(author));
-      } else {
-        match = rgx.test(name) || rgx.test(title) || rgx.test(author);
-      }
+      const match = rgx.test(SearchFilterImpl.cleanQuery(name)) ||
+        rgx.test(SearchFilterImpl.cleanQuery(title)) ||
+        rgx.test(SearchFilterImpl.cleanQuery(author));
       li.classList.toggle('hidden', !match);
     }
   }

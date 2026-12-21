@@ -1,0 +1,67 @@
+_id: 3yWnmRLORfI3Wa6x
+name: Read Me
+folder: null
+sort: 0
+flags:
+  core:
+    sourceId: JournalEntry.0Lr0QUSE5j1xgzuc
+pages:
+  - name: Read Me
+    type: text
+    title:
+      show: false
+      level: 1
+    text:
+      format: 1
+      content: >-
+        <h1>Library: Scene Packer</h1>
+
+        <p>Scene Packer is a library that is primarily used by content creators
+        to assist with packaging an adventure module for distribution to other
+        GMs. As a GM there is very little you need to do yourself, other than
+        have the module installed and enabled.</p>
+
+        <h2>Usage as a GM</h2>
+
+        <p>@Compendium[scene-packer.journals.6W7WVWeexVsFhtSQ]{Usage as a
+        GM}</p>
+
+        <h2>Usage as a Content Creator</h2>
+
+        <p>@Compendium[scene-packer.journals.5H4wVwtnrbhZE8Ko]{Usage as a
+        Content Creator}</p>
+    _stats:
+      coreVersion: '12.343'
+      systemId: null
+      systemVersion: null
+      createdTime: null
+      modifiedTime: null
+      lastModifiedBy: null
+      compendiumSource: null
+      duplicateSource: null
+    _id: sv2rPfJGWQGHlG2p
+    system: {}
+    image: {}
+    video:
+      controls: true
+      volume: 0.5
+    src: null
+    sort: 0
+    ownership:
+      default: -1
+    flags: {}
+    _key: '!journal.pages!3yWnmRLORfI3Wa6x.sv2rPfJGWQGHlG2p'
+_stats:
+  coreVersion: '12.343'
+  systemId: null
+  systemVersion: null
+  createdTime: null
+  modifiedTime: null
+  lastModifiedBy: null
+  compendiumSource: null
+  duplicateSource: null
+ownership:
+  default: 0
+  Ajg91HDqjNrrkzqL: 3
+_key: '!journal!3yWnmRLORfI3Wa6x'
+categories: []

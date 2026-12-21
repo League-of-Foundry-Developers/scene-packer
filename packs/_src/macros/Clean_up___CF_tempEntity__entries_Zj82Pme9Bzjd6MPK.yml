@@ -1,0 +1,120 @@
+_id: Zj82Pme9Bzjd6MPK
+name: 'Clean up #[CF_tempEntity] entries'
+type: script
+author: XbLObTJNibRaLZgl
+img: icons/svg/acid.svg
+scope: global
+command: |-
+  // Prompt to remove "#[CF_tempEntity]" items from the world,
+  // in the case where they have been imported when the
+  // Compendium Folders module is not active.
+  (async () => {
+    // Button callbacks receive the dialog's form element.
+    const showDialog = ({title, content, buttons, defaultButton}) => foundry.applications.api.DialogV2.wait({
+      window: {title},
+      content,
+      rejectClose: false,
+      buttons: buttons.map(b => ({
+        action: b.action,
+        label: b.label,
+        icon: b.icon,
+        default: b.action === defaultButton,
+        callback: (event, button) => {
+          b.callback?.(button.form);
+        },
+      })),
+    });
+
+    if (!game.user.isGM) {
+      return;
+    }
+
+    let cfTempEntity = '#[CF_tempEntity]';
+    let activeModules = game.modules
+      .filter((m) => m.active && m.packs.size)
+      .map((m) => m.id);
+    let content = `<p>Remove #[CF_tempEntity] from the following location:</p>`;
+    content += '<select id="module-name">';
+    content += `<option value="world" selected>world</option>`;
+    activeModules.forEach((m) => {
+      content += `<option value="${m}">${m}</option>`;
+    });
+    content += '</select>';
+    content += '<p><hr></p>';
+    showDialog({
+      title: 'Remove #[CF_tempEntity]',
+      content: content,
+      buttons: [
+        {
+          action: 'process',
+          icon: 'fas fa-check',
+          label: game.i18n.localize('Process'),
+          callback: async (form) => {
+            await process(form.querySelector('#module-name').value);
+          },
+        },
+        {
+          action: 'cancel',
+          icon: 'fas fa-times',
+          label: game.i18n.localize('Cancel'),
+        },
+      ],
+    });
+
+    async function process(moduleName) {
+      let collections = [
+        {name: 'scenes', collection: game.scenes},
+        {name: 'actors', collection: game.actors},
+        {name: 'items', collection: game.items},
+        {name: 'journals', collection: game.journal},
+        {name: 'macros', collection: game.macros},
+        {name: 'playlists', collection: game.playlists},
+        {name: 'roll tables', collection: game.tables},
+      ];
+      let packs = game.packs.filter(p => p.metadata.packageName === moduleName)
+      for (const entity of collections) {
+        const found = [];
+        if (moduleName === 'world') {
+          found.push(...entity.collection.filter(e => e.name === cfTempEntity));
+        }
+        for (const pack of packs) {
+          const packType = pack.documentName;
+          if (packType !== entity.collection.documentName) {
+            continue;
+          }
+          pack.configure({locked: false});
+          const docs = await pack.getDocuments();
+          found.push(...docs.filter(e => e.name === cfTempEntity));
+        }
+        if (found.length) {
+          for (const foundElement of found) {
+            console.log(`Deleting ${foundElement.id} from ${entity.name}`);
+            await foundElement.delete();
+          }
+        } else {
+          console.log(`No ${entity.name} with the name "${cfTempEntity}" found.`);
+        }
+      }
+    }
+  })();
+folder: null
+sort: 0
+flags:
+  core:
+    sourceId: Macro.Vseli28UPwE5waan
+  scene-packer:
+    sourceId: Macro.mYvPx3E5TVzLprkb
+    hash: dd9e25978da2a949c96605a1789e171694d2442f
+ownership:
+  default: 0
+  XbLObTJNibRaLZgl: 3
+_stats:
+  systemId: dnd5e
+  systemVersion: 1.6.1
+  coreVersion: '12.343'
+  createdTime: null
+  modifiedTime: 1653106037269
+  lastModifiedBy: sH4kZUxETJcGJ0Zj
+  compendiumSource: Macro.Vseli28UPwE5waan
+  duplicateSource: null
+_key: '!macros!Zj82Pme9Bzjd6MPK'

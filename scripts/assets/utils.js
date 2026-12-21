@@ -29,7 +29,9 @@ Handlebars.registerHelper('boldCapitals', function (str) {
 /**
  * ConvertAssetsToLowercase - Application to convert all assets in a world to lowercase.
  */
-export class ConvertAssetsToLowercase extends Application {
+const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+
+export class ConvertAssetsToLowercase extends HandlebarsApplicationMixin(ApplicationV2) {
   constructor(options = {}) {
     super(options);
 
@@ -39,37 +41,37 @@ export class ConvertAssetsToLowercase extends Application {
     this.assetsMap = new AssetMap();
   }
 
-  /** @inheritdoc */
-  static get defaultOptions() {
-    return foundry.utils.mergeObject(super.defaultOptions, {
-      title: game.i18n.localize('SCENE-PACKER.assets-to-lowercase.title'),
-      id: 'scene-packer-assets-to-lowercase',
-      template: 'modules/scene-packer/templates/assets-to-lowercase.hbs',
-      classes: ['scene-packer'],
-      width: Math.min(1000, window.innerWidth * 0.8),
-      height: 'auto',
-    });
+  /** @inheritDoc */
+  static DEFAULT_OPTIONS = {
+    id: 'scene-packer-assets-to-lowercase',
+    classes: ['scene-packer'],
+    window: { title: 'SCENE-PACKER.assets-to-lowercase.title' },
+    actions: {
+      process: ConvertAssetsToLowercase.prototype._process,
+      convert: ConvertAssetsToLowercase.prototype._convert,
+    },
+  };
+
+  /** @inheritDoc */
+  static PARTS = {
+    main: { template: 'modules/scene-packer/templates/assets-to-lowercase.hbs' },
+  };
+
+  /** @inheritDoc */
+  _initializeApplicationOptions(options) {
+    options = super._initializeApplicationOptions(options);
+    options.position.width = Math.min(1000, window.innerWidth * 0.8);
+    return options;
   }
 
-  /** @inheritdoc */
-  getData(options = {}) {
+  /** @inheritDoc */
+  async _prepareContext() {
     return {
       assetsMap: this.assetsMap,
       readyToConvert: this.readyToConvert,
       processing: this.processing,
       totalAssets: this.totalAssets,
     };
-  }
-
-  /** @inheritdoc */
-  activateListeners(html) {
-    super.activateListeners(html);
-    html.find('button[name="close"]')
-      .click(this.close.bind(this));
-    html.find('button[name="process"]')
-      .click(this._process.bind(this));
-    html.find('button[name="convert"]')
-      .click(this._convert.bind(this));
   }
 
   /**
@@ -160,7 +162,7 @@ export class ConvertAssetsToLowercase extends Application {
         }
 
         const diff = foundry.utils.diffObject(original, JSON.parse(replacementData));
-        if (typeof foundry.utils.isEmpty === 'function' ? foundry.utils.isEmpty(diff) : foundry.utils.isObjectEmpty(diff)) {
+        if (foundry.utils.isEmpty(diff)) {
           continue;
         }
 

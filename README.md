@@ -260,6 +260,13 @@ Hooks.on("ScenePacker.sceneUnpacked", (data) => {
 
 You can view an example module that showcases Scene Packer's features at https://github.com/sneat/example-scene-packer
 
+## Development
+
+The compendium packs are stored as YAML in `packs/_src` and built into `packs` by the release workflow. Stop Foundry VTT before running either command:
+
+- `npm run pack` builds the packs from the YAML.
+- `npm run unpack` exports changes made within Foundry VTT back to the YAML.
+
 ## Acknowledgements
 
 A portion of the code is based on code created by [honeybadger](https://github.com/trioderegion) and used with permission.

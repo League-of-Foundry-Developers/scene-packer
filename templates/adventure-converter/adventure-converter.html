@@ -1,4 +1,4 @@
-<form>
+<div>
   <h2>{{localize "SCENE-PACKER.adventure-converter.name"}}</h2>
   <div class="summary">{{{localize "SCENE-PACKER.adventure-converter.summary" link=(concat '<a href="about:blank" target="_blank">' (localize "SCENE-PACKER.adventure-converter.view-tutorial") '</a>')}}}</div>
   <div class="summary-help"><i class="fas fa-question-circle"></i> {{{localize "SCENE-PACKER.adventure-converter.summary-help" img="<img src='https://github.com/League-of-Foundry-Developers/scene-packer/raw/main/assets/icons/hand-truck.png' alt='icon' height='24' valign='middle' style='max-width:100%;border:0;'>" link=(concat '<a href="https://discord.com/invite/HY3xhBEf2A" target="_blank">' (localize "SCENE-PACKER.adventure-converter.discord-name") '</a>')}}}</div>
@@ -9,7 +9,7 @@
     <label for="adventure-module">{{localize "SCENE-PACKER.adventure-converter.select-adventure"}}</label>
     <div class="form-fields">
       <select id="adventure-module" name="adventureModule">
-        {{selectOptions instances selected=object.adventureModule nameAttr="moduleName" labelAttr="adventureName"}}
+        {{selectOptions instances selected=object.adventureModule valueAttr="moduleName" labelAttr="adventureName"}}
       </select>
     </div>
   </div>
@@ -26,7 +26,7 @@
       {{#unless hasAdventureCapabilities}}
         <div class="notification info">
           {{localize "SCENE-PACKER.adventure-converter.missing-adventure-pack"}}
-          <a href="javascript:void(0);" class="recommend-json">{{{localize "SCENE-PACKER.adventure-converter.missing-adventure-pack-link"}}}</a>
+          <a class="recommend-json" data-action="recommendJson">{{{localize "SCENE-PACKER.adventure-converter.missing-adventure-pack-link"}}}</a>
         </div>
       {{else}}
         <section class="adventure-overview">
@@ -34,8 +34,7 @@
           <div class="form-group">
             <label>{{ localize "ADVENTURE.Image" }}:</label>
             <div class="form-fields">
-              {{filePicker target="img" type="image"}}
-              <input class="image" type="text" name="img" placeholder="path/image.png" value="{{object.img}}"/>
+              <file-picker name="img" type="image" value="{{object.img}}" placeholder="path/image.png"></file-picker>
             </div>
             <p class="hint">{{ localize "ADVENTURE.ImageHint" }}</p>
           </div>
@@ -94,4 +93,4 @@
       <a href="https://foundryvtt.com/article/configuration/#backup" target="_blank">{{ localize "SCENE-PACKER.adventure-converter.backup-warning-link" }}</a>
     </p>
   </footer>
-</form>
+</div>

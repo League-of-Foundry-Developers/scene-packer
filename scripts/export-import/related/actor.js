@@ -1,4 +1,3 @@
-import {CONSTANTS} from '../../constants.js';
 import {ExtractRelatedItemData} from './item.js';
 import {ExtractUUIDsFromContent, RelatedData, ResolvePath} from './related-data.js';
 import ScenePacker from '../../scene-packer.js';
@@ -119,8 +118,7 @@ export function ExtractRelatedActorData(actor) {
  */
 export function ExtractRelatedTokenAttacherData(actor) {
   const relatedData = new RelatedData();
-  const actorData = CONSTANTS.IsV10orNewer() ? actor : actor?.data;
-  if (!actorData) {
+  if (!actor) {
     return relatedData;
   }
 
@@ -128,42 +126,39 @@ export function ExtractRelatedTokenAttacherData(actor) {
   const uuid = actor.uuid || `${Actor.documentName}.${id}`;
 
   let path = 'token.flags.token-attacher.prototypeAttached';
-  let tokenAttacherData = foundry.utils.getProperty(actorData, path);
+  let tokenAttacherData = foundry.utils.getProperty(actor, path);
   if (tokenAttacherData?.Tile?.length) {
     // Extract Monk's Active Tile related actions
     ScenePacker.GetActiveTilesData(tokenAttacherData.Tile).forEach(tile => {
-      const tileData = CONSTANTS.IsV10orNewer() ? tile : tile.data;
-      (getProperty(tileData, 'flags.monks-active-tiles.actions') || [])
+      (foundry.utils.getProperty(tile, 'flags.monks-active-tiles.actions') || [])
         .filter(
           (a) => {
-            const actionData = CONSTANTS.IsV10orNewer() ? a : a?.data;
-            return actionData?.macroid ||
-              actionData?.entity?.id ||
-              actionData?.item?.id ||
-              actionData?.sceneid?.id ||
-              actionData?.sceneid ||
-              actionData?.location?.sceneId ||
-              actionData?.rolltableid?.id ||
-              actionData?.rolltableid;
+            return a?.macroid ||
+              a?.entity?.id ||
+              a?.item?.id ||
+              a?.sceneid?.id ||
+              a?.sceneid ||
+              a?.location?.sceneId ||
+              a?.rolltableid?.id ||
+              a?.rolltableid;
           },
         ).forEach(action => {
-        const ActionData = CONSTANTS.IsV10orNewer() ? action : action.data;
-        if (ActionData?.macroid) {
-          relatedData.AddRelation(uuid, {uuid: `Macro.${ActionData.macroid}`, path});
-        } else if (ActionData?.sceneid?.id) {
-          relatedData.AddRelation(uuid, {uuid: `Scene.${ActionData.sceneid.id}`, path});
-        } else if (ActionData?.sceneid) {
-          relatedData.AddRelation(uuid, {uuid: `Scene.${ActionData.sceneid}`, path});
-        } else if (ActionData?.location?.sceneId) {
-          relatedData.AddRelation(uuid, {uuid: `Scene.${ActionData.location.sceneId}`, path});
-        } else if (ActionData?.rolltableid?.id) {
-          relatedData.AddRelation(uuid, {uuid: `RollTable.${ActionData.rolltableid.id}`, path});
-        } else if (ActionData?.rolltableid) {
-          relatedData.AddRelation(uuid, {uuid: `RollTable.${ActionData.rolltableid}`, path});
-        } else if (ActionData?.entity?.id) {
-          relatedData.AddRelation(uuid, {uuid: ActionData.entity.id, path});
-        } else if (ActionData?.item?.id) {
-          relatedData.AddRelation(uuid, {uuid: ActionData.item.id, path});
+        if (action?.macroid) {
+          relatedData.AddRelation(uuid, {uuid: `Macro.${action.macroid}`, path});
+        } else if (action?.sceneid?.id) {
+          relatedData.AddRelation(uuid, {uuid: `Scene.${action.sceneid.id}`, path});
+        } else if (action?.sceneid) {
+          relatedData.AddRelation(uuid, {uuid: `Scene.${action.sceneid}`, path});
+        } else if (action?.location?.sceneId) {
+          relatedData.AddRelation(uuid, {uuid: `Scene.${action.location.sceneId}`, path});
+        } else if (action?.rolltableid?.id) {
+          relatedData.AddRelation(uuid, {uuid: `RollTable.${action.rolltableid.id}`, path});
+        } else if (action?.rolltableid) {
+          relatedData.AddRelation(uuid, {uuid: `RollTable.${action.rolltableid}`, path});
+        } else if (action?.entity?.id) {
+          relatedData.AddRelation(uuid, {uuid: action.entity.id, path});
+        } else if (action?.item?.id) {
+          relatedData.AddRelation(uuid, {uuid: action.item.id, path});
         }
       });
     });

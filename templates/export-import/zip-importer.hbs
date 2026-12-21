@@ -6,7 +6,7 @@
   </section>
 {{/inline}}
 
-<form autocomplete="off">
+<div>
   {{#unless processing}}
   <section class="content">
     <h2>{{localize 'SCENE-PACKER.zip-importer.title'}}</h2>
@@ -30,11 +30,11 @@
     <button type="submit" name="submit" value="1">
       <i class="fas fa-file-import"></i> {{localize 'Submit'}}
     </button>
-    <button type="button" name="cancel">
+    <button type="button" name="cancel" data-action="close">
       <i class="fas fa-times"></i> {{localize 'Cancel'}}
     </button>
   </footer>
   {{else}}
     {{> processing}}
   {{/unless}}
-</form>
+</div>

@@ -1,6 +1,17 @@
 import { AssetData } from './data.js';
 import AssetReport from '../asset-report.js';
-import { CONSTANTS } from '../constants.js';
+
+/**
+ * The background and foreground image of each level.
+ * @param {Scene} scene
+ * @return {{background: string|null, foreground: string|null}[]}
+ */
+export function SceneImages(scene) {
+  if (scene.levels) {
+    return scene.levels.map(level => ({background: level.background?.src, foreground: level.foreground?.src}));
+  }
+  return [{background: scene.background?.src, foreground: scene.foreground}];
+}
 
 /**
  * Extract assets from the given scene
@@ -18,41 +29,31 @@ export async function ExtractSceneAssets(scene) {
     return data;
   }
 
-  const sceneData = CONSTANTS.IsV10orNewer() ? scene : scene.data;
-  if (sceneData.img) {
-    await data.AddAsset({
-      id: scene.id,
-      key: 'img',
-      parentID: scene.id,
-      parentType: scene.documentName,
-      documentType: scene.documentName,
-      location: AssetReport.Locations.SceneBackground,
-      asset: sceneData.img,
-    });
-  }
 
-  if (sceneData.background?.src) {
-    await data.AddAsset({
-      id: scene.id,
-      key: 'img',
-      parentID: scene.id,
-      parentType: scene.documentName,
-      documentType: scene.documentName,
-      location: AssetReport.Locations.SceneBackground,
-      asset: sceneData.background.src,
-    });
-  }
+  for (const {background, foreground} of SceneImages(scene)) {
+    if (background) {
+      await data.AddAsset({
+        id: scene.id,
+        key: 'img',
+        parentID: scene.id,
+        parentType: scene.documentName,
+        documentType: scene.documentName,
+        location: AssetReport.Locations.SceneBackground,
+        asset: background,
+      });
+    }
 
-  if (sceneData.foreground) {
-    await data.AddAsset({
-      id: scene.id,
-      key: 'foreground',
-      parentID: scene.id,
-      parentType: scene.documentName,
-      documentType: scene.documentName,
-      location: AssetReport.Locations.SceneForeground,
-      asset: sceneData.foreground,
-    });
+    if (foreground) {
+      await data.AddAsset({
+        id: scene.id,
+        key: 'foreground',
+        parentID: scene.id,
+        parentType: scene.documentName,
+        documentType: scene.documentName,
+        location: AssetReport.Locations.SceneForeground,
+        asset: foreground,
+      });
+    }
   }
 
   const notes = [];
@@ -61,25 +62,24 @@ export async function ExtractSceneAssets(scene) {
   const tokens = [];
   const sounds = [];
 
-  if (sceneData.notes?.size) {
-    notes.push(...Array.from(sceneData.notes.values()));
+  if (scene.notes?.size) {
+    notes.push(...Array.from(scene.notes.values()));
   }
-  if (sceneData.tiles?.size) {
-    tiles.push(...Array.from(sceneData.tiles.values()));
+  if (scene.tiles?.size) {
+    tiles.push(...Array.from(scene.tiles.values()));
   }
-  if (sceneData.drawings?.size) {
-    drawings.push(...Array.from(sceneData.drawings.values()));
+  if (scene.drawings?.size) {
+    drawings.push(...Array.from(scene.drawings.values()));
   }
-  if (sceneData.tokens?.size) {
-    tokens.push(...Array.from(sceneData.tokens.values()));
+  if (scene.tokens?.size) {
+    tokens.push(...Array.from(scene.tokens.values()));
   }
-  if (sceneData.sounds?.size) {
-    sounds.push(...Array.from(sceneData.sounds.values()));
+  if (scene.sounds?.size) {
+    sounds.push(...Array.from(scene.sounds.values()));
   }
 
   for (const note of notes) {
-    const noteData = CONSTANTS.IsV10orNewer() ? note : note?.data;
-    if (noteData.texture?.src) {
+    if (note.texture?.src) {
       await data.AddAsset({
         id: note.id,
         key: 'texture.src',
@@ -87,40 +87,13 @@ export async function ExtractSceneAssets(scene) {
         parentType: scene.documentName,
         documentType: note.documentName || 'Note',
         location: AssetReport.Locations.SceneNoteIcon,
-        asset: noteData.texture.src,
-      });
-      continue;
-    }
-
-    const icon = noteData?.icon ?? note?.icon;
-    if (icon) {
-      await data.AddAsset({
-        id: note.id,
-        key: 'icon',
-        parentID: scene.id,
-        parentType: scene.documentName,
-        documentType: note.documentName || 'Note',
-        location: AssetReport.Locations.SceneNoteIcon,
-        asset: icon,
+        asset: note.texture.src,
       });
     }
   }
 
   for (const tile of tiles) {
-    const tileData = CONSTANTS.IsV10orNewer() ? tile : tile?.data;
-    const img = tileData?.img || tileData?.img;
-    if (img) {
-      await data.AddAsset({
-        id: tile.id,
-        key: 'img',
-        parentID: scene.id,
-        parentType: scene.documentName,
-        documentType: tile.documentName || 'Tile',
-        location: AssetReport.Locations.SceneTileImage,
-        asset: img,
-      });
-    }
-    if (tileData.texture?.src) {
+    if (tile.texture?.src) {
       await data.AddAsset({
         id: tile.id,
         key: 'texture.src',
@@ -128,11 +101,11 @@ export async function ExtractSceneAssets(scene) {
         parentType: scene.documentName,
         documentType: tile.documentName || 'Tile',
         location: AssetReport.Locations.SceneTileImage,
-        asset: tileData.texture.src,
+        asset: tile.texture.src,
       });
     }
 
-    const activeTileActions = foundry.utils.getProperty(tileData, 'flags.monks-active-tiles.actions') || [];
+    const activeTileActions = foundry.utils.getProperty(tile, 'flags.monks-active-tiles.actions') || [];
     for (const action of activeTileActions) {
       const audioFile = action.data?.audiofile;
       if (audioFile) {
@@ -148,7 +121,7 @@ export async function ExtractSceneAssets(scene) {
       }
     }
 
-    const activeTileImages = foundry.utils.getProperty(tileData, 'flags.monks-active-tiles.files') || [];
+    const activeTileImages = foundry.utils.getProperty(tile, 'flags.monks-active-tiles.files') || [];
     for (const image of activeTileImages) {
       const imagePath = image.name;
       if (imagePath) {
@@ -166,8 +139,7 @@ export async function ExtractSceneAssets(scene) {
   }
 
   for (const drawing of drawings) {
-    const drawingData = CONSTANTS.IsV10orNewer() ? drawing : drawing?.data;
-    const texture = drawingData?.texture || drawing?.texture;
+    const texture = drawing?.texture || drawing?.texture;
     if (texture) {
       await data.AddAsset({
         id: drawing.id,
@@ -182,20 +154,7 @@ export async function ExtractSceneAssets(scene) {
   }
 
   for (const token of tokens) {
-    const tokenData = CONSTANTS.IsV10orNewer() ? token : token?.data;
-    const img = tokenData?.img || token?.img;
-    if (img) {
-      await data.AddAsset({
-        id: token.id,
-        key: 'img',
-        parentID: scene.id,
-        parentType: scene.documentName,
-        documentType: token.documentName || 'Token',
-        location: AssetReport.Locations.SceneTokenImage,
-        asset: img,
-      });
-    }
-    if (tokenData.texture?.src) {
+    if (token.texture?.src) {
       await data.AddAsset({
         id: token.id,
         key: 'texture.src',
@@ -203,14 +162,13 @@ export async function ExtractSceneAssets(scene) {
         parentType: scene.documentName,
         documentType: token.documentName || 'Token',
         location: AssetReport.Locations.SceneTokenImage,
-        asset: tokenData.texture.src,
+        asset: token.texture.src,
       });
     }
   }
 
   for (const sound of sounds) {
-    const soundData = CONSTANTS.IsV10orNewer() ? sound : sound?.data;
-    let path = soundData?.path || sound?.path;
+    let path = sound?.path || sound?.path;
     if (path) {
       await data.AddAsset({
         id: sound.id,

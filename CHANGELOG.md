@@ -1,5 +1,21 @@
 # Changelog
 
+## v3.0.0
+
+- **Scene Packer now requires Foundry VTT v12 or newer.** Support for v11 and earlier has been removed.
+  - If you are still on an older version of Foundry VTT, stay on v2.8.13.
+  - To install v2.8.13 manually, use:`https://github.com/League-of-Foundry-Developers/scene-packer/releases/download/2.8.13/module.json`
+- Migrated all of Scene Packer's windows and dialogs to Foundry's ApplicationV2 framework.
+  - Removes the "V1 Application framework is deprecated" warnings on Foundry VTT v13 and v14.
+- Fixed deprecation warnings on Foundry VTT v14.
+  - Scene background and foreground images are now read from the Scene's Levels.
+- Fixed Monk's Active Tiles and Quick Encounters data failing to process on Foundry VTT v14.
+- Fixed the Adventure Converter failing to open the Adventure exporter on Foundry VTT v13 and newer.
+- Fixed the Asset Report not checking token Active Effect images.
+- Fixed the performance report showing "undefined" for Tiles and the Scene Background.
+- Updated the included macros to work with the new dialogs.
+- Removed a large amount of compatibility code for older Foundry VTT versions.
+
 ## v2.8.13
 
 - Fixes calls to methods that have been removed in v14.

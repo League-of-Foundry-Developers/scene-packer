@@ -1,0 +1,122 @@
+_id: OUvevMPeaRKzQBVu
+name: Bulk Lock/Unlock compendiums
+type: script
+author: MRUsyvFBYyl6GZtk
+img: icons/svg/door-locked-outline.svg
+scope: global
+command: |-
+  // This macro allows you to bulk lock or unlock compendiums
+  // as a way to save time.
+  (() => {
+    // Button callbacks receive the dialog's form element.
+    const showDialog = ({title, content, buttons, defaultButton}) => foundry.applications.api.DialogV2.wait({
+      window: {title},
+      content,
+      rejectClose: false,
+      buttons: buttons.map(b => ({
+        action: b.action,
+        label: b.label,
+        icon: b.icon,
+        default: b.action === defaultButton,
+        callback: (event, button) => {
+          b.callback?.(button.form);
+        },
+      })),
+    });
+
+    if (!game.user.isGM) {
+      return;
+    }
+
+    let activeModules = game.modules
+      .filter((m) => m.active && m.packs.size)
+      .map((m) => m.id);
+    if (!activeModules.length) {
+      ui.notifications.info(
+        "There are no modules with compendium packs in this world."
+      );
+      return;
+    }
+    let hasWorldCompendiums = !!game.packs.find(p => p.metadata.packageName === 'world')
+    let content = `<p>Bulk Lock/Unlock compendium packs that belong to the following module:</p>`;
+    content += '<select id="module-name">';
+    activeModules.forEach((m) => {
+      content += `<option value="${m}">${m}</option>`;
+    });
+    if (hasWorldCompendiums) {
+      content += `<option value="world">world</option>`;
+    }
+    content += "</select>";
+    content += "<p><hr></p>";
+    showDialog({
+      title: "Bulk Lock/Unlock compendium packs",
+      content: content,
+      buttons: [
+        {
+          action: "lock",
+          icon: "fas fa-lock",
+          label: game.i18n.localize("Lock"),
+          callback: async (form) => {
+            await setState(true, form.querySelector("#module-name").value);
+          },
+        },
+        {
+          action: "unlock",
+          icon: "fas fa-unlock",
+          label: game.i18n.localize("Unlock"),
+          callback: async (form) => {
+            await setState(false, form.querySelector("#module-name").value);
+          },
+        },
+        {
+          action: "cancel",
+          icon: "fas fa-times",
+          label: game.i18n.localize("Cancel"),
+        },
+      ],
+    });
+
+    async function setState(locked, moduleName) {
+      locked = !!locked;
+      const compendiums = game.packs.filter(
+        (p) => p.metadata.packageName === moduleName
+      );
+      const settings = {};
+      compendiums.forEach((p) => {
+        settings[`${p.metadata.packageName}.${p.metadata.name}`] = { locked };
+      });
+      if (Object.keys(settings).length) {
+        let key = locked
+                  ? "Locking compendiums: {list}"
+                  : "Unlocking compendiums: {list}";
+        ui.notifications.info(
+          game.i18n.format(key, {
+            list: Object.keys(settings).join(", "),
+            locked: locked,
+          })
+        );
+        // The setting has had this name in every version. Its class globals are removed in v15.
+        await game.settings.set("core", "compendiumConfiguration", settings);
+      }
+    }
+  })();
+folder: null
+sort: 0
+flags:
+  scene-packer:
+    hash: 9526d9354098381b75dbb4a47300957cbdf45c4b
+    sourceId: Macro.cEYqc2chS1vOpIPo
+  core:
+    sourceId: Macro.cEYqc2chS1vOpIPo
+_stats:
+  coreVersion: '12.343'
+  systemId: null
+  systemVersion: null
+  createdTime: null
+  modifiedTime: null
+  lastModifiedBy: null
+  compendiumSource: null
+  duplicateSource: null
+ownership:
+  default: 0
+_key: '!macros!OUvevMPeaRKzQBVu'

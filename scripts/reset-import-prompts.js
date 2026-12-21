@@ -1,36 +1,40 @@
 import { CONSTANTS } from './constants.js';
 
-export default class ResetImportPrompts extends FormApplication {
+const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+
+export default class ResetImportPrompts extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** @inheritDoc */
-  static get defaultOptions() {
-    return foundry.utils.mergeObject(super.defaultOptions, {
-      title: game.i18n.localize('SCENE-PACKER.reset-prompts.name'),
-      id: 'scene-packer-reset-import-prompts',
-      template: 'modules/scene-packer/templates/reset-import-prompts.hbs',
-      classes: ['scene-packer'],
-    });
-  }
+  static DEFAULT_OPTIONS = {
+    id: 'scene-packer-reset-import-prompts',
+    tag: 'form',
+    classes: ['scene-packer'],
+    window: { title: 'SCENE-PACKER.reset-prompts.name' },
+    position: { width: 400 },
+    form: { handler: ResetImportPrompts.#onSubmit },
+  };
 
-  /**
-   * @returns {Object|Promise<Object>}
-   */
-  getData(options = {}) {
+  /** @inheritDoc */
+  static PARTS = {
+    form: { template: 'modules/scene-packer/templates/reset-import-prompts.hbs' },
+  };
+
+  /** @inheritDoc */
+  async _prepareContext() {
     const instances = Object.values(ScenePacker.instances).map(m => {
       const module = game.modules.get(m.moduleName);
       return {
         id: module?.id || m.moduleName,
-        name: (module?.title ?? module?.data?.title) || m.adventureName,
-      }
+        name: module?.title || m.adventureName,
+      };
     });
     return {
       instances,
     };
   }
 
-  /** @inheritdoc */
-  async _updateObject(event, formData) {
-    const moduleName = formData['module-name'];
+  static async #onSubmit(event, form, formData) {
+    const moduleName = formData.object['module-name'];
     if (!moduleName) {
       return;
     }
@@ -43,17 +47,11 @@ export default class ResetImportPrompts extends FormApplication {
     ]);
 
     if (canvas?.scene?.getFlag(moduleName, CONSTANTS.SETTING_IMPORTED_VERSION)) {
-      await canvas.scene.setFlag(moduleName, CONSTANTS.SETTING_IMPORTED_VERSION, '0.0.0')
+      await canvas.scene.setFlag(moduleName, CONSTANTS.SETTING_IMPORTED_VERSION, '0.0.0');
     }
 
     setTimeout(() => {
       window.location.reload();
     }, 200);
-  }
-
-  /** @inheritdoc */
-  activateListeners(html) {
-    super.activateListeners(html);
-    html.find('button[name="close"]').click(this.close.bind(this));
   }
 }

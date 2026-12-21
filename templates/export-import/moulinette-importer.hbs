@@ -24,7 +24,7 @@
   </section>
 {{/inline}}
 
-<form autocomplete="off">
+<div>
   {{#unless processing}}
   {{#if loading}}
     {{> loading}}
@@ -68,17 +68,17 @@
   {{/if}}
 
   <footer class="app-footer flexrow">
-    <button type="submit" name="import-all" value="1" {{#if loading}}disabled{{/if}}>
+    <button type="button" name="import-all" data-action="importAll" {{#if loading}}disabled{{/if}}>
       <i class="fas fa-check-double"></i> {{localize 'SCENE-PACKER.importer.import-all' count=totalPackCount}}
     </button>
-    <button type="submit" name="import-one" value="1" {{#if loading}}disabled{{/if}}>
+    <button type="button" name="import-one" data-action="importOne" {{#if loading}}disabled{{/if}}>
       <i class="fas fa-check"></i> {{localize 'SCENE-PACKER.importer.import-one'}} {{importType}}
     </button>
-    <button type="button" name="close" style="flex:0.5">
+    <button type="button" name="close" data-action="close" style="flex:0.5">
       <i class="fas fa-times"></i> {{localize 'Cancel'}}
     </button>
   </footer>
   {{else}}
     {{> processing}}
   {{/unless}}
-</form>
+</div>

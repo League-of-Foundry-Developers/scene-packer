@@ -1,6 +1,5 @@
 import { AssetData } from './data.js';
 import AssetReport from '../asset-report.js';
-import { CONSTANTS } from '../constants.js';
 
 /**
  * Extract assets from the given roll table
@@ -18,8 +17,7 @@ export async function ExtractRollTableAssets(table) {
     return data;
   }
 
-  const tableData = CONSTANTS.IsV10orNewer() ? table : table.data;
-  if (tableData.img) {
+  if (table.img) {
     await data.AddAsset({
       id: table.id,
       key: 'img',
@@ -27,19 +25,18 @@ export async function ExtractRollTableAssets(table) {
       parentType: table.documentName,
       documentType: table.documentName,
       location: AssetReport.Locations.RollTableImage,
-      asset: tableData.img,
+      asset: table.img,
     });
   }
 
   const results = [];
 
-  if (tableData.results?.size) {
-    results.push(...Array.from(tableData.results.values()));
+  if (table.results?.size) {
+    results.push(...Array.from(table.results.values()));
   }
 
   for (const tableResult of results) {
-    const tableResultData = CONSTANTS.IsV10orNewer() ? tableResult : tableResult?.data;
-    const img = tableResultData?.img || tableResult?.icon;
+    const img = tableResult?.img;
     if (img) {
       await data.AddAsset({
         id: tableResult.id,

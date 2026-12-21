@@ -1,11 +1,15 @@
 import {CONSTANTS} from './constants.js';
 import ModuleSelect from './asset-report/module-select.js';
 import { ExtractJournalEntryAssets } from './assets/journal.js';
+import { progressDialog } from './progress-dialog.js';
+import { SceneImages } from './assets/scene.js';
+
+const { ApplicationV2, DialogV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
 /**
  * Report on assets
  */
-export default class AssetReport extends FormApplication {
+export default class AssetReport extends HandlebarsApplicationMixin(ApplicationV2) {
   constructor({scene = null} = {}) {
     super();
     this.allowedModules = [];
@@ -41,69 +45,68 @@ export default class AssetReport extends FormApplication {
     ];
 
     templates = templates.map(t => `modules/scene-packer/${t}`);
-    loadTemplates(templates);
+    (foundry.applications.handlebars?.loadTemplates ?? loadTemplates)(templates);
 
     if (scene) {
       this.runReport({scene: scene});
     } else {
-      new Dialog({
-        title: game.i18n.localize('SCENE-PACKER.asset-report.name'),
+      new DialogV2({
+        window: {title: 'SCENE-PACKER.asset-report.name'},
         content: `<p>${game.i18n.localize('SCENE-PACKER.asset-report.selector')}</p><hr>`,
-        buttons: {
-          world: {
-            icon: '<i class="fas fa-globe"></i>',
-            label: game.i18n.localize('World'),
+        buttons: [
+          {
+            action: 'world',
+            icon: 'fas fa-globe',
+            label: 'World',
+            default: true,
             callback: () => {
               this.runReport();
             },
           },
-          module: {
-            icon: '<i class="fas fa-atlas"></i>',
-            label: game.i18n.localize('Module'),
+          {
+            action: 'module',
+            icon: 'fas fa-atlas',
+            label: 'Module',
             callback: () => {
-              let modules = (CONSTANTS.IsV10orNewer() ? game.modules : game.data.modules).filter(m => {
-                const packs = m.packs ?? m.data.packs;
-                return (packs?.size || packs?.length) && m.active;
-              });
+              let modules = game.modules.filter(m => m.packs?.size && m.active);
               let content = `<p>${game.i18n.localize('SCENE-PACKER.asset-report.module-select.mini')}</p>`;
               if (!modules.length) {
                 content += `<p>${game.i18n.localize('SCENE-PACKER.asset-report.module-select.none')}</p>`;
               } else {
-                content += '<select id="module-name">';
+                content += '<select name="module-name">';
                 modules.forEach(m => {
                   content += `<option value="${m.id}">${m.id}</option>`;
                 });
                 content += '</select>';
               }
               content += '<hr>';
-              new Dialog({
-                title: game.i18n.localize('SCENE-PACKER.asset-report.name'),
+              new DialogV2({
+                window: {title: 'SCENE-PACKER.asset-report.name'},
                 content: content,
-                buttons: {
-                  world: {
-                    icon: '<i class="fas fa-check"></i>',
-                    label: game.i18n.localize('Next'),
-                    callback: (html) => {
-                      let moduleName = html.find('#module-name')[0]?.value;
+                buttons: [
+                  {
+                    action: 'next',
+                    icon: 'fas fa-check',
+                    label: 'Next',
+                    default: true,
+                    callback: (event, button) => {
+                      let moduleName = button.form.elements['module-name']?.value;
                       if (moduleName) {
                         this.runReport({moduleName});
                       }
                     },
                   },
-                  cancel: {
-                    icon: '<i class="fas fa-times"></i>',
-                    label: game.i18n.localize('Cancel'),
-                    callback: () => {
-                    },
+                  {
+                    action: 'cancel',
+                    icon: 'fas fa-times',
+                    label: 'Cancel',
                   },
-                },
-                default: 'world',
-              }).render(true);
+                ],
+              }).render({force: true});
             },
           },
-        },
-        default: 'world',
-      }).render(true);
+        ],
+      }).render({force: true});
     }
   }
 
@@ -125,64 +128,44 @@ export default class AssetReport extends FormApplication {
     const selectModules = new Promise((resolve, reject) => new ModuleSelect(resolve, reject, {
       mode: this.mode,
       scene,
-    }).render(true));
+    }).render({force: true}));
     selectModules.then(async ({selections, webExternal} = result) => {
       this.allowedModules = selections;
       this._webExternal = webExternal;
-      const di = new Dialog({
-        title: game.i18n.localize('SCENE-PACKER.asset-report.name'),
-        content: `<p>${game.i18n.format('SCENE-PACKER.asset-report.wait', {
-          type: AssetReport.Sources.Scene,
-        })}</p>`,
-        buttons: {
-          close: {
-            icon: '<i class="fas fa-check"></i>',
-            label: game.i18n.localize('Close'),
-            callback: () => {
-              this.close();
-            },
-          },
-        },
-        default: 'close',
-      });
-      di.render(true);
+      const di = progressDialog('SCENE-PACKER.asset-report.name', `<p>${game.i18n.format('SCENE-PACKER.asset-report.wait', {
+        type: AssetReport.Sources.Scene,
+      })}</p>`, () => this.close());
       await this.ParseSceneAssets(scene);
       if (!scene) {
-        di.data.content = `<p>${game.i18n.format('SCENE-PACKER.asset-report.wait', {
+        di.setContent(`<p>${game.i18n.format('SCENE-PACKER.asset-report.wait', {
           type: AssetReport.Sources.Actor,
-        })}</p>`;
-        di.render();
+        })}</p>`);
         await this.ParseActorAssets();
-        di.data.content = `<p>${game.i18n.format('SCENE-PACKER.asset-report.wait', {
+        di.setContent(`<p>${game.i18n.format('SCENE-PACKER.asset-report.wait', {
           type: AssetReport.Sources.JournalEntry,
-        })}</p>`;
-        di.render();
+        })}</p>`);
         await this.ParseJournalAssets();
-        di.data.content = `<p>${game.i18n.format('SCENE-PACKER.asset-report.wait', {
+        di.setContent(`<p>${game.i18n.format('SCENE-PACKER.asset-report.wait', {
           type: AssetReport.Sources.Item,
-        })}</p>`;
-        di.render();
+        })}</p>`);
         await this.ParseItemAssets();
-        di.data.content = `<p>${game.i18n.format('SCENE-PACKER.asset-report.wait', {
+        di.setContent(`<p>${game.i18n.format('SCENE-PACKER.asset-report.wait', {
           type: AssetReport.Sources.Playlist,
-        })}</p>`;
-        di.render();
+        })}</p>`);
         await this.ParsePlaylistAssets();
-        di.data.content = `<p>${game.i18n.format('SCENE-PACKER.asset-report.wait', {
+        di.setContent(`<p>${game.i18n.format('SCENE-PACKER.asset-report.wait', {
           type: AssetReport.Sources.Macro,
-        })}</p>`;
-        di.render();
+        })}</p>`);
         await this.ParseMacroAssets();
-        di.data.content = `<p>${game.i18n.format('SCENE-PACKER.asset-report.wait', {
+        di.setContent(`<p>${game.i18n.format('SCENE-PACKER.asset-report.wait', {
           type: AssetReport.Sources.RollTable,
-        })}</p>`;
-        di.render();
+        })}</p>`);
         await this.ParseRollTableAssets();
       }
       if (di && typeof di.close === 'function') {
         // Wrap in a setTimeout to make sure the application has finished rendering it, otherwise it won't close.
         setTimeout(() => {
-          di.close({force: true});
+          di.close();
         }, 0);
       }
 
@@ -200,40 +183,24 @@ export default class AssetReport extends FormApplication {
       // Resolve the assets to see if they exist on the server.
       const totalToResolve = this.assetResolver.size;
       if (!totalToResolve) {
-        return Dialog.prompt({
-          title: game.i18n.localize('SCENE-PACKER.asset-report.no-assets'),
+        return DialogV2.prompt({
+          window: {title: 'SCENE-PACKER.asset-report.no-assets'},
           content: `<p>${game.i18n.localize('SCENE-PACKER.asset-report.no-assets-details')}</p>`,
-          label: game.i18n.localize('Close'),
-          callback: () => {
-          },
+          ok: {label: 'Close'},
+          rejectClose: false,
         });
       }
-      const d = new Dialog({
-        title: game.i18n.localize('SCENE-PACKER.asset-report.processing-assets'),
-        content: `<p>${game.i18n.format('SCENE-PACKER.asset-report.processing-assets-count', {
-          count: 0,
-          total: totalToResolve,
-        })}</p>`,
-        buttons: {
-          close: {
-            icon: '<i class="fas fa-check"></i>',
-            label: game.i18n.localize('Close'),
-            callback: () => {
-              this.close();
-            },
-          },
-        },
-        default: 'close',
-      });
-      d.render(true);
+      const d = progressDialog('SCENE-PACKER.asset-report.processing-assets', `<p>${game.i18n.format('SCENE-PACKER.asset-report.processing-assets-count', {
+        count: 0,
+        total: totalToResolve,
+      })}</p>`, () => this.close());
 
       const resolveAsset = async (iterator) => {
         for (let [index, assetRequest] of iterator) {
-          d.data.content = `<p>${game.i18n.format('SCENE-PACKER.asset-report.processing-assets-count', {
+          d.setContent(`<p>${game.i18n.format('SCENE-PACKER.asset-report.processing-assets-count', {
             count: index + 1,
             total: totalToResolve,
-          })}</p>`;
-          d.render();
+          })}</p>`);
           // Set via index position due to concurrency
           assetRequests[index] = assetRequest;
           assetResponses[index] = await AssetReport.FetchWithTimeout(assetRequest, {
@@ -249,7 +216,7 @@ export default class AssetReport extends FormApplication {
         if (d && typeof d.close === 'function') {
           // Wrap in a setTimeout to make sure the application has finished rendering it, otherwise it won't close.
           setTimeout(() => {
-            d.close({force: true});
+            d.close();
           }, 0);
         }
         // Store whether the asset resolves.
@@ -276,28 +243,31 @@ export default class AssetReport extends FormApplication {
         });
 
         // Render the Asset Report details
-        this.render(true);
+        this.render({force: true});
       });
     }).catch(() => {
       // NOOP
     });
   }
 
-  /** @inheritdoc */
-  static get defaultOptions() {
-    return foundry.utils.mergeObject(super.defaultOptions, {
-      title: game.i18n.localize('SCENE-PACKER.asset-report.name'),
-      id: 'asset-report',
-      template: 'modules/scene-packer/templates/asset-report/report.html',
-      width: 680,
-      height: 'auto',
-      classes: ['asset-report'],
-      scrollY: ['.report-details'],
-    });
-  }
+  /** @inheritDoc */
+  static DEFAULT_OPTIONS = {
+    id: 'asset-report',
+    classes: ['asset-report'],
+    window: { title: 'SCENE-PACKER.asset-report.name' },
+    position: { width: 680 },
+    actions: {
+      copy: AssetReport.prototype._onCopy,
+    },
+  };
 
-  /** @inheritdoc */
-  getData(options) {
+  /** @inheritDoc */
+  static PARTS = {
+    main: { template: 'modules/scene-packer/templates/asset-report/report.html', scrollable: ['.report-details'] },
+  };
+
+  /** @inheritDoc */
+  async _prepareContext() {
     const assetData = this.getAssetData();
     const dependencies = {};
     for (const [key, value] of Object.entries(assetData)) {
@@ -334,18 +304,13 @@ export default class AssetReport extends FormApplication {
     };
   }
 
-  /** @inheritdoc */
-  activateListeners(html) {
-    super.activateListeners(html);
-    html.find('button[name="close"]').click(this.close.bind(this));
-    html.find('button[name="copy"]').click(this._onCopy.bind(this));
-    html.find('.asset-list span.tag.toggle-dependencies').click(this._onToggleDependencies.bind(this));
-    html.find('h2').click(this._onToggleDependenciesList.bind(this));
-    html.find('#hide-ok').change(this._onToggleHideOk.bind(this));
-  }
-
-  /** @inheritdoc */
-  async _updateObject(event, formData) {
+  /** @inheritDoc */
+  _onRender(context, options) {
+    super._onRender(context, options);
+    const html = this.element;
+    html.querySelectorAll('.asset-list span.tag.toggle-dependencies').forEach(el => el.addEventListener('click', this._onToggleDependencies.bind(this)));
+    html.querySelectorAll('h2').forEach(el => el.addEventListener('click', this._onToggleDependenciesList.bind(this)));
+    html.querySelector('#hide-ok')?.addEventListener('change', this._onToggleHideOk.bind(this));
   }
 
   /**
@@ -390,12 +355,12 @@ export default class AssetReport extends FormApplication {
    */
   _onToggleDependencies(event) {
     event.preventDefault();
-    const $tag = $(event.currentTarget);
-    const $text = $tag.find('span');
+    const tag = event.currentTarget;
+    const text = tag.querySelector('span');
     const show = game.i18n.localize('SCENE-PACKER.asset-report.show');
     const hide = game.i18n.localize('SCENE-PACKER.asset-report.hide');
-    $text.text($text.text() === show ? hide : show);
-    $tag.closest('.overview').siblings('.dependencies').toggleClass('hidden');
+    text.textContent = text.textContent === show ? hide : show;
+    tag.closest('.overview').parentElement.querySelectorAll(':scope > .dependencies').forEach(el => el.classList.toggle('hidden'));
   }
 
   /**
@@ -404,21 +369,19 @@ export default class AssetReport extends FormApplication {
    */
   _onToggleDependenciesList(event) {
     event.preventDefault();
-    const $tag = $(event.currentTarget);
-    $tag.find('i.fas').toggleClass('fa-angle-double-down fa-angle-double-up');
-    $tag.siblings('ul').toggleClass('hidden');
+    const tag = event.currentTarget;
+    tag.querySelector('i.fas')?.classList.toggle('fa-angle-double-down');
+    tag.querySelector('i.fas')?.classList.toggle('fa-angle-double-up');
+    tag.parentElement.querySelectorAll(':scope > ul').forEach(el => el.classList.toggle('hidden'));
   }
 
   /**
    * Handle showing or hiding the list of dependencies
    * @private
    */
-  _onToggleHideOk(event) {
-    $(event.currentTarget)
-      .closest('footer')
-      .siblings('div.report-details')
-      .find('ul.asset-list > li:not(.has-dependencies)')
-      .toggle();
+  _onToggleHideOk() {
+    this.element.querySelectorAll('div.report-details ul.asset-list > li:not(.has-dependencies)')
+      .forEach(el => el.classList.toggle('hidden'));
   }
 
   /**
@@ -658,7 +621,7 @@ export default class AssetReport extends FormApplication {
    */
   async getPackContents(type) {
     const entities = [];
-    const modules = this.moduleToCheck.packs.filter(p => (p.type || p.entity) === type);
+    const modules = this.moduleToCheck.packs.filter(p => p.type === type);
     for (const module of modules) {
       const pack = game.packs.get(`${this.moduleToCheck.id}.${module.name}`);
       if (!pack) {
@@ -722,13 +685,14 @@ export default class AssetReport extends FormApplication {
         pack: scene.pack,
       };
 
-      const sceneData = CONSTANTS.IsV10orNewer() ? scene : scene.data;
-      if (sceneData.img) {
-        this.CheckAsset(scene.id, AssetReport.Sources.Scene, sceneData.img, AssetReport.Locations.SceneBackground);
-      }
 
-      if (sceneData.foreground) {
-        this.CheckAsset(scene.id, AssetReport.Sources.Scene, sceneData.foreground, AssetReport.Locations.SceneForeground);
+      for (const {background, foreground} of SceneImages(scene)) {
+        if (background) {
+          this.CheckAsset(scene.id, AssetReport.Sources.Scene, background, AssetReport.Locations.SceneBackground);
+        }
+        if (foreground) {
+          this.CheckAsset(scene.id, AssetReport.Sources.Scene, foreground, AssetReport.Locations.SceneForeground);
+        }
       }
 
       const notes = [];
@@ -737,31 +701,31 @@ export default class AssetReport extends FormApplication {
       const tokens = [];
       const sounds = [];
 
-      if (sceneData.notes?.size) {
-        notes.push(...Array.from(sceneData.notes.values()));
+      if (scene.notes?.size) {
+        notes.push(...Array.from(scene.notes.values()));
       }
-      if (sceneData.tiles?.size) {
-        tiles.push(...Array.from(sceneData.tiles.values()));
+      if (scene.tiles?.size) {
+        tiles.push(...Array.from(scene.tiles.values()));
       }
-      if (sceneData.drawings?.size) {
-        drawings.push(...Array.from(sceneData.drawings.values()));
+      if (scene.drawings?.size) {
+        drawings.push(...Array.from(scene.drawings.values()));
       }
-      if (sceneData.tokens?.size) {
-        tokens.push(...Array.from(sceneData.tokens.values()));
+      if (scene.tokens?.size) {
+        tokens.push(...Array.from(scene.tokens.values()));
       }
-      if (sceneData.sounds?.size) {
-        sounds.push(...Array.from(sceneData.sounds.values()));
+      if (scene.sounds?.size) {
+        sounds.push(...Array.from(scene.sounds.values()));
       }
 
       notes.forEach(note => {
-        const icon = CONSTANTS.IsV10orNewer() ? note?.texture?.src : note?.data?.icon ?? note?.icon;
+        const icon = note?.texture?.src;
         if (icon) {
           this.CheckAsset(scene.id, AssetReport.Sources.Scene, icon, AssetReport.Locations.SceneNoteIcon);
         }
       });
 
       tiles.forEach(tile => {
-        const img = CONSTANTS.IsV10orNewer() ? tile?.texture?.src : tile?.img ?? tile?.data?.img;
+        const img = tile?.texture?.src;
         if (img) {
           this.CheckAsset(scene.id, AssetReport.Sources.Scene, img, AssetReport.Locations.SceneTileImage);
         }
@@ -784,36 +748,29 @@ export default class AssetReport extends FormApplication {
       });
 
       drawings.forEach(drawing => {
-        const texture = CONSTANTS.IsV10orNewer() ? drawing?.texture : drawing?.texture ?? drawing?.data?.texture;
+        const texture = drawing?.texture;
         if (texture) {
           this.CheckAsset(scene.id, AssetReport.Sources.Scene, texture, AssetReport.Locations.SceneDrawingImage);
         }
       });
 
       tokens.forEach(token => {
-        const img = CONSTANTS.IsV10orNewer() ? token?.texture?.src : token?.img ?? token?.data?.img;
+        const img = token?.texture?.src;
         if (img) {
           this.CheckAsset(scene.id, AssetReport.Sources.Scene, img, AssetReport.Locations.SceneTokenImage);
         }
-        let effects = (CONSTANTS.IsV10orNewer() ?
-                       token?.actorData?.effects :
-                       token?.actorData?.effects ?? token?.data?.actorData?.effects) || [];
-        if (token?.actor?.effects?.size) {
-          effects.push([...token.actor.effects.values()]);
-        }
-        for (let j = 0; j < effects.length; j++) {
-          const effect = effects[j];
-          const icon = CONSTANTS.IsV10orNewer() ? effect?.icon : effect?.icon ?? effect?.data?.icon;
-          if (icon) {
-            this.CheckAsset(scene.id, AssetReport.Sources.Scene, icon, AssetReport.Locations.SceneTokenEffectIcon);
+        // The synthetic actor includes the token's own effects
+        for (const effect of token?.actor?.effects ?? []) {
+          if (effect.img) {
+            this.CheckAsset(scene.id, AssetReport.Sources.Scene, effect.img, AssetReport.Locations.SceneTokenEffectIcon);
           }
         }
       });
 
       sounds.forEach(sound => {
-        let path = CONSTANTS.IsV10orNewer() ? sound?.path : sound?.path ?? sound?.data?.path;
+        let path = sound?.path;
         if (path) {
-          const flags = CONSTANTS.IsV10orNewer() ? sound?.flags : sound?.flags ?? sound?.data?.flags;
+          const flags = sound?.flags;
           if (flags?.bIsStreamed && flags?.streamingApi === 'youtube' && flags?.streamingId) {
             // This is a streaming sound from youtube
             path = `https://www.youtube.com/watch?v=${flags.streamingId}`;
@@ -863,12 +820,11 @@ export default class AssetReport extends FormApplication {
         pack: actor.pack,
       };
 
-      const actorData = CONSTANTS.IsV10orNewer() ? actor : actor.data;
-      if (actorData.img) {
-        this.CheckAsset(actor.id, AssetReport.Sources.Actor, actorData.img, AssetReport.Locations.ActorImage);
+      if (actor.img) {
+        this.CheckAsset(actor.id, AssetReport.Sources.Actor, actor.img, AssetReport.Locations.ActorImage);
       }
 
-      const tokenImage = CONSTANTS.IsV10orNewer() ? (actor.prototypeToken?.texture?.src ?? actor.token?.img) : (actor.token?.img ?? actorData?.token?.img);
+      const tokenImage = actor.prototypeToken?.texture?.src;
       if (tokenImage) {
         this.CheckAsset(actor.id, AssetReport.Sources.Actor, tokenImage, AssetReport.Locations.ActorTokenImage);
       }
@@ -876,22 +832,22 @@ export default class AssetReport extends FormApplication {
       const items = [];
       const effects = [];
 
-      if (actorData.items?.size) {
-        items.push(...Array.from(actorData.items.values()));
+      if (actor.items?.size) {
+        items.push(...Array.from(actor.items.values()));
       }
-      if (actorData.effects?.size) {
-        effects.push(...Array.from(actorData.effects.values()));
+      if (actor.effects?.size) {
+        effects.push(...Array.from(actor.effects.values()));
       }
 
       items.forEach(item => {
-        const img = CONSTANTS.IsV10orNewer() ? item?.img : item?.img ?? item?.data?.img;
+        const img = item?.img;
         if (img) {
           this.CheckAsset(actor.id, AssetReport.Sources.Actor, img, AssetReport.Locations.ActorItemImage);
         }
       });
 
       effects.forEach(effect => {
-        const img = CONSTANTS.IsV10orNewer() ? effect?.icon : effect?.icon ?? effect?.data?.img;
+        const img = effect?.img;
         if (img) {
           this.CheckAsset(actor.id, AssetReport.Sources.Actor, img, AssetReport.Locations.ActorEffectImage);
         }
@@ -938,13 +894,12 @@ export default class AssetReport extends FormApplication {
         pack: journal.pack,
       };
 
-      const journalData = CONSTANTS.IsV10orNewer() ? journal : journal.data;
-      if (journalData.img) {
-        this.CheckAsset(journal.id, AssetReport.Sources.JournalEntry, journalData.img, AssetReport.Locations.JournalImage);
+      if (journal.img) {
+        this.CheckAsset(journal.id, AssetReport.Sources.JournalEntry, journal.img, AssetReport.Locations.JournalImage);
       }
 
-      if (journalData.content) {
-        const doc = this.domParser.parseFromString(journalData.content, 'text/html');
+      if (journal.content) {
+        const doc = this.domParser.parseFromString(journal.content, 'text/html');
         const images = doc.getElementsByTagName('img');
         for (const image of images) {
           if (image?.src) {
@@ -953,11 +908,9 @@ export default class AssetReport extends FormApplication {
         }
       }
 
-      if (CONSTANTS.IsV10orNewer()) {
-        const assetData = await ExtractJournalEntryAssets(journal);
-        for (const asset of assetData.assets) {
-          this.CheckAsset(journal.id, AssetReport.Sources.JournalEntry, asset.raw, asset.location);
-        }
+      const assetData = await ExtractJournalEntryAssets(journal);
+      for (const asset of assetData.assets) {
+        this.CheckAsset(journal.id, AssetReport.Sources.JournalEntry, asset.raw, asset.location);
       }
 
       this.assetMaps[AssetReport.Sources.JournalEntry].set(entityData.id, entityData);
@@ -1001,26 +954,23 @@ export default class AssetReport extends FormApplication {
         pack: item.pack,
       };
 
-      const itemData = CONSTANTS.IsV10orNewer() ? item : item.data;
-      if (itemData.img) {
-        this.CheckAsset(item.id, AssetReport.Sources.Item, itemData.img, AssetReport.Locations.ItemImage);
+      if (item.img) {
+        this.CheckAsset(item.id, AssetReport.Sources.Item, item.img, AssetReport.Locations.ItemImage);
       }
 
       const effects = [];
-      if (itemData.effects?.size) {
-        effects.push(...Array.from(itemData.effects.values()));
+      if (item.effects?.size) {
+        effects.push(...Array.from(item.effects.values()));
       }
 
       effects.forEach(effect => {
-        const icon = CONSTANTS.IsV10orNewer() ? effect?.icon : effect?.icon ?? effect?.data?.icon;
+        const icon = effect?.img;
         if (icon) {
           this.CheckAsset(item.id, AssetReport.Sources.Item, icon, AssetReport.Locations.ItemEffectImage);
         }
       });
 
-      const itemDescription = CONSTANTS.IsV10orNewer() ?
-                              itemData?.description?.value :
-                              itemData?.description?.value ?? itemData?.data?.description?.value;
+      const itemDescription = item?.description?.value;
       if (itemDescription) {
         const doc = this.domParser.parseFromString(itemDescription, 'text/html');
         const images = doc.getElementsByTagName('img');
@@ -1074,15 +1024,14 @@ export default class AssetReport extends FormApplication {
 
       const sounds = [];
 
-      const playlistData = CONSTANTS.IsV10orNewer() ? playlist : playlist.data;
-      if (playlistData.sounds?.size) {
-        sounds.push(...Array.from(playlistData.sounds.values()));
+      if (playlist.sounds?.size) {
+        sounds.push(...Array.from(playlist.sounds.values()));
       }
 
       sounds.forEach(sound => {
-        let path = CONSTANTS.IsV10orNewer() ? sound?.path : sound?.path ?? sound?.data?.path;
+        let path = sound?.path;
         if (path) {
-          const flags = CONSTANTS.IsV10orNewer() ? sound?.flags : sound?.flags ?? sound?.data?.flags;
+          const flags = sound?.flags;
           if (flags?.bIsStreamed && flags?.streamingApi === 'youtube' && flags?.streamingId) {
             // This is a streaming sound from youtube
             path = `https://www.youtube.com/watch?v=${flags.streamingId}`;
@@ -1132,9 +1081,8 @@ export default class AssetReport extends FormApplication {
         pack: macro.pack,
       };
 
-      const macroData = CONSTANTS.IsV10orNewer() ? macro : macro.data;
-      if (macroData.img) {
-        this.CheckAsset(macro.id, AssetReport.Sources.Macro, macroData.img, AssetReport.Locations.MacroImage);
+      if (macro.img) {
+        this.CheckAsset(macro.id, AssetReport.Sources.Macro, macro.img, AssetReport.Locations.MacroImage);
       }
 
       this.assetMaps[AssetReport.Sources.Macro].set(entityData.id, entityData);
@@ -1178,19 +1126,18 @@ export default class AssetReport extends FormApplication {
         pack: table.pack,
       };
 
-      const tableData = CONSTANTS.IsV10orNewer() ? table : table.data;
-      if (tableData.img) {
-        this.CheckAsset(table.id, AssetReport.Sources.RollTable, tableData.img, AssetReport.Locations.RollTableImage);
+      if (table.img) {
+        this.CheckAsset(table.id, AssetReport.Sources.RollTable, table.img, AssetReport.Locations.RollTableImage);
       }
 
       const results = [];
 
-      if (tableData.results?.size) {
-        results.push(...Array.from(tableData.results.values()));
+      if (table.results?.size) {
+        results.push(...Array.from(table.results.values()));
       }
 
       results.forEach(tableResult => {
-        const img = CONSTANTS.IsV10orNewer() ? tableResult?.img : tableResult?.img ?? tableResult?.data?.img;
+        const img = tableResult?.img;
         if (img) {
           this.CheckAsset(table.id, AssetReport.Sources.RollTable, img, AssetReport.Locations.RollTableResultImage);
         }

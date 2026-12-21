@@ -11,6 +11,25 @@ import Report from './report.js';
 import WelcomeJournal from './welcome-journal.js';
 import ZipImporter from './export-import/zip-importer.js';
 import ResetImportPrompts from './reset-import-prompts.js';
+import { progressDialog } from './progress-dialog.js';
+
+const { DialogV2 } = foundry.applications.api;
+
+/**
+ * Create documents keeping their IDs, replacing any that already exist.
+ * A keepId create used to replace an existing document; from v14.371 it throws instead.
+ * @param {typeof foundry.abstract.Document} documentClass
+ * @param {object[]} data
+ * @param {object} [operation]
+ * @return {Promise<foundry.abstract.Document[]>}
+ */
+async function createOrReplace(documentClass, data, operation = {}) {
+  if (!documentClass.createOrReplaceDocuments) {
+    return documentClass.createDocuments(data, {...operation, keepId: true});
+  }
+  const {created, replaced} = await documentClass.createOrReplaceDocuments(data, operation);
+  return [...created, ...replaced];
+}
 
 /**
  * Tracks the initialised instances of Scene Packer and also exposes some methods to globalThis.
@@ -28,7 +47,7 @@ const globalScenePacker = {
   AdventureConverter: AdventureConverter,
   WelcomeJournal: WelcomeJournal,
   ConvertAssetsToLowercase: (options = {}) => {
-    return (new ConvertAssetsToLowercase(options)).render(true);
+    return (new ConvertAssetsToLowercase(options)).render({force: true});
   },
 };
 
@@ -170,7 +189,7 @@ export default class ScenePacker {
 
     const promptedVersion = game.settings.get(this.moduleName, CONSTANTS.SETTING_PROMPTED) || '0.0.0';
     const module = game.modules.get(this.moduleName);
-    const moduleVersion = (module?.version ?? module?.data?.version) || '0.0.0';
+    const moduleVersion = module?.version || '0.0.0';
     Migration.MigrateCompendiums(moduleName).then(() => {
       if (this.allowImportPrompts && foundry.utils.isNewerVersion(moduleVersion, promptedVersion) && game.settings.get(this.moduleName, CONSTANTS.SETTING_SHOW_WELCOME_PROMPTS)) {
         this.showImportPrompt(moduleName, moduleVersion, promptedVersion);
@@ -328,90 +347,100 @@ export default class ScenePacker {
             await this.importAllContent();
           }.bind(this);
 
-          new Dialog({
-            title: game.i18n.localize('SCENE-PACKER.welcome.update-warning-title'),
+          // Callbacks don't return their promise, so the dialog closes straight away.
+          new DialogV2({
+            window: {title: 'SCENE-PACKER.welcome.update-warning-title'},
             content: game.i18n.format('SCENE-PACKER.welcome.update-warning-content', {
               module: moduleName,
               world: game.world.id,
               listToDelete: listToDelete,
             }),
-            buttons: {
-              replace: {
-                icon: '<i class="fas fa-trash-restore"></i>',
-                label: game.i18n.localize('Replace'),
-                callback: doReplacement,
+            buttons: [
+              {
+                action: 'replace',
+                icon: 'fas fa-trash-restore',
+                label: 'Replace',
+                callback: () => {
+                  doReplacement();
+                },
               },
-              duplicate: {
-                icon: '<i class="fas fa-copy"></i>',
-                label: game.i18n.localize('Rename'),
-                callback: async () => {
+              {
+                action: 'duplicate',
+                icon: 'fas fa-copy',
+                label: 'Rename',
+                callback: () => {
                   game.settings.set(this.moduleName, CONSTANTS.SETTING_PROMPTED, moduleVersion);
-                  await this.importAllContent({
+                  this.importAllContent({
                     forceImport: true,
                     renameOriginals: true,
                   });
                 },
               },
-              cancel: {
-                icon: '<i class="fas fa-times"></i>',
-                label: game.i18n.localize('Cancel'),
+              {
+                action: 'cancel',
+                icon: 'fas fa-times',
+                label: 'Cancel',
+                default: true,
                 callback: () => this.logWarn(true, game.i18n.format('SCENE-PACKER.welcome.update-cancelled', {
                   from: existingVersion,
                   to: moduleVersion,
                   module: moduleName,
                 })),
               },
-            },
-            default: 'cancel',
-          }).render(true);
+            ],
+          }).render({force: true});
 
         };
       }
       const totalCount = game.packs.filter(
-        (p) => (p.metadata.packageName || p.metadata.package) === this.moduleName,
+        (p) => p.metadata.packageName === this.moduleName,
       )
         .reduce((
           a,
           currentValue,
-        ) => a + (currentValue?.index?.size || currentValue?.index?.length || 0), 0);
+        ) => a + (currentValue?.index?.size || 0), 0);
       const label = game.i18n.format('SCENE-PACKER.welcome.yes-all', {
         count: new Intl.NumberFormat().format(totalCount),
       });
-      let d = new Dialog({
-        title: game.i18n.localize('SCENE-PACKER.welcome.title'),
-        content: content,
-        buttons: {
-          yesAll: {
-            icon: '<i class="fas fa-check-double"></i>',
-            label: label,
-            callback: yesCallback,
-          },
-          choose: {
-            icon: '<i class="fas fa-clipboard-check"></i>',
-            label: game.i18n.localize('SCENE-PACKER.welcome.let-me-choose'),
-            callback: () => {
-              game.packs.filter(
-                (p) => (p.metadata.packageName || p.metadata.package) === this.moduleName && (p.documentName || p.entity) === 'Scene',
-              )
-                .forEach(c => c.render(true));
-              game.settings.set(this.moduleName, CONSTANTS.SETTING_PROMPTED, moduleVersion);
-            },
-            condition: game.packs.filter((p) => (p.metadata.packageName || p.metadata.package) === this.moduleName && (p.documentName || p.entity) === 'Scene').length,
-          },
-          close: {
-            icon: '<i class="fas fa-times"></i>',
-            label: game.i18n.localize('SCENE-PACKER.welcome.close'),
-            callback: () => {
-              game.settings.set(this.moduleName, CONSTANTS.SETTING_PROMPTED, moduleVersion);
-            },
+      const scenePacks = game.packs.filter((p) => p.metadata.packageName === this.moduleName && p.documentName === 'Scene');
+      const buttons = [
+        {
+          action: 'yesAll',
+          icon: 'fas fa-check-double',
+          label: label,
+          callback: () => {
+            yesCallback();
           },
         },
-      }, {
-        // Set the width to somewhere between 400 and 640 pixels.
-        width: Math.max(400, Math.min(640, Math.floor(window.innerWidth / 2))),
-        classes: ['dialog', 'welcome-prompt'],
+      ];
+      if (scenePacks.length) {
+        buttons.push({
+          action: 'choose',
+          icon: 'fas fa-clipboard-check',
+          label: 'SCENE-PACKER.welcome.let-me-choose',
+          callback: () => {
+            scenePacks.forEach(c => c.render(true));
+            game.settings.set(this.moduleName, CONSTANTS.SETTING_PROMPTED, moduleVersion);
+          },
+        });
+      }
+      buttons.push({
+        action: 'dismiss',
+        icon: 'fas fa-times',
+        label: 'SCENE-PACKER.welcome.close',
+        class: 'close',
+        callback: () => {
+          game.settings.set(this.moduleName, CONSTANTS.SETTING_PROMPTED, moduleVersion);
+        },
       });
-      d.render(true);
+      new DialogV2({
+        window: {title: 'SCENE-PACKER.welcome.title'},
+        content: content,
+        buttons,
+        // Set the width to somewhere between 400 and 640 pixels.
+        position: {width: Math.max(400, Math.min(640, Math.floor(window.innerWidth / 2)))},
+        classes: ['welcome-prompt'],
+      }).render({force: true});
     }
   }
 
@@ -428,26 +457,14 @@ export default class ScenePacker {
         name: this.adventureName,
       }),
     );
-    const di = new Dialog({
-      title: game.i18n.localize('SCENE-PACKER.welcome.import-all.title'),
-      content: `<p>${game.i18n.localize('SCENE-PACKER.welcome.import-all.title')}</p>`,
-      buttons: {
-        close: {
-          icon: '<i class="fas fa-times"></i>',
-          label: game.i18n.localize('Close'),
-        },
-      },
-      default: 'close',
-    });
-    di.render(true);
+    const di = progressDialog('SCENE-PACKER.welcome.import-all.title', `<p>${game.i18n.localize('SCENE-PACKER.welcome.import-all.title')}</p>`);
     const createdRollTables = [];
     for (let i = 0; i < CONSTANTS.PACK_IMPORT_ORDER.length; i++) {
       const packType = CONSTANTS.PACK_IMPORT_ORDER[i];
-      di.data.content = `<p>${game.i18n.format('SCENE-PACKER.welcome.import-all.wait', {
+      di.setContent(`<p>${game.i18n.format('SCENE-PACKER.welcome.import-all.wait', {
         type: game.i18n.format(CONSTANTS.TYPE_HUMANISE[packType]),
-      })}</p>`;
-      di.render();
-      const packs = game.packs.filter((p) => (p.metadata.packageName || p.metadata.package) === this.moduleName && (p.documentName || p.entity) === packType && !this.ignoredCompendiumPacks.has(p.metadata.id));
+      })}</p>`);
+      const packs = game.packs.filter((p) => p.metadata.packageName === this.moduleName && p.documentName === packType && !this.ignoredCompendiumPacks.has(p.metadata.id));
       for (let i = 0; i < packs.length; i++) {
         let createData = [];
         const pack = packs[i];
@@ -559,7 +576,7 @@ export default class ScenePacker {
               }
               cData.flags[CONSTANTS.MODULE_NAME].hash = Hash.SHA1(cData);
 
-              if (!cData.folder && (CONST.FOLDER_DOCUMENT_TYPES ?? CONST.FOLDER_ENTITY_TYPES).includes(packType)) {
+              if (!cData.folder && CONST.FOLDER_DOCUMENT_TYPES.includes(packType)) {
                 // Utilise the folder structure as defined by the Compendium Folder if it exists, otherwise
                 // fall back to the default folder.
                 const cfPath = cData.flags?.cf?.path;
@@ -575,15 +592,6 @@ export default class ScenePacker {
                 cData.sort = cData.flags.cf.sort;
               }
 
-              if (packType === 'Actor' && !CONSTANTS.IsV10orNewer()) {
-                // Patch "Sight angle must be between 1 and 360 degrees." error
-                if (cData.token?.sightAngle === 0) {
-                  cData.token.sightAngle = 360;
-                }
-                if (cData.token?.lightAngle === 0) {
-                  cData.token.lightAngle = 360;
-                }
-              }
               return cData;
             }),
           );
@@ -592,16 +600,12 @@ export default class ScenePacker {
           createData = createData.filter(c => c.name !== CONSTANTS.CF_TEMP_ENTITY_NAME);
 
           if (createData.length > 0) {
-            di.data.content = `<p>${game.i18n.format('SCENE-PACKER.welcome.import-all.creating-data', {
+            di.setContent(`<p>${game.i18n.format('SCENE-PACKER.welcome.import-all.creating-data', {
               count: new Intl.NumberFormat().format(createData.length),
               type: game.i18n.format(CONSTANTS.TYPE_HUMANISE[packType]),
               label: pack.metadata.label,
-            })}</p>`;
-            di.render();
-            let createdEntities = await entityClass.create(createData, {keepId: true});
-            if (!Array.isArray(createdEntities)) {
-              createdEntities = [createdEntities];
-            }
+            })}</p>`);
+            const createdEntities = await createOrReplace(entityClass, createData);
 
             switch (packType) {
               case 'Scene':
@@ -615,7 +619,7 @@ export default class ScenePacker {
                 if (this.welcomeJournal) {
                   let importedVersion = game.settings.get(this.moduleName, CONSTANTS.SETTING_IMPORTED_VERSION) || '0.0.0';
                   const module = game.modules.get(this.moduleName);
-                  const moduleVersion = (module?.version ?? module?.data?.version) || '0.0.0';
+                  const moduleVersion = module?.version || '0.0.0';
                   // Note that the imported version gets set during ProcessScene, but JournalEntries are processed before Scenes,
                   // so the current version flag won't have been set yet.
                   if (foundry.utils.isNewerVersion(moduleVersion, importedVersion)) {
@@ -632,7 +636,7 @@ export default class ScenePacker {
                 // Check if the actors had embedded Automated Evocations data
                 // @see https://github.com/theripper93/automated-evocations#store-companions-on-actor
                 for (let createdEntity of createdEntities) {
-                  let documentFlags = (createdEntity.flags ?? createdEntity.data.flags) || {};
+                  let documentFlags = createdEntity.flags || {};
                   let automatedEvocationsCompanions = documentFlags['automated-evocations']?.companions || [];
                   let needsUpdate = false;
                   for (let companionData of automatedEvocationsCompanions) {
@@ -669,26 +673,26 @@ export default class ScenePacker {
       // RollTable results that reference compendiums should be converted to their local instance.
       for (const table of createdRollTables) {
         const updates = [];
-        for (const result of ((table.results ?? table.data.results) || [])) {
-          if ((result.type ?? result.data.type) !== CONST.TABLE_RESULT_TYPES.COMPENDIUM) {
+        for (const result of (table.results || [])) {
+          if (result.type !== CONST.TABLE_RESULT_TYPES.COMPENDIUM) {
             continue;
           }
 
-          const packReference = CONSTANTS.IsV10orNewer() ? result.documentCollection : result.data.collection;
+          const packReference = result.documentCollection;
           const pack = game.packs.get(packReference);
           if (!pack) {
             continue;
           }
 
-          const referenceExists = game.collections.get((pack.metadata.type || pack.metadata.entity))?.getName((result.text ?? result.data.text));
+          const referenceExists = game.collections.get(pack.metadata.type)?.getName(result.text);
           if (!referenceExists) {
             continue;
           }
 
           updates.push({
             _id: result.id,
-            collection: pack.metadata.type || pack.metadata.entity,
-            type: CONST.TABLE_RESULT_TYPES.DOCUMENT || CONST.TABLE_RESULT_TYPES.ENTITY,
+            collection: pack.metadata.type,
+            type: CONST.TABLE_RESULT_TYPES.DOCUMENT,
           })
         }
 
@@ -715,7 +719,7 @@ export default class ScenePacker {
     if (di && typeof di.close === 'function') {
       // Wrap in a setTimeout to make sure the application has finished rendering it, otherwise it won't close.
       setTimeout(() => {
-        di.close({force: true});
+        di.close();
       }, 0);
     }
   }
@@ -737,18 +741,16 @@ export default class ScenePacker {
     if (!content.length) {
       return response;
     }
-    if (!(CONST.FOLDER_DOCUMENT_TYPES ?? CONST.FOLDER_ENTITY_TYPES).includes(entityType)) {
+    if (!CONST.FOLDER_DOCUMENT_TYPES.includes(entityType)) {
       // Entity type does not support folders
       return response;
     }
 
     const hasCFData = content.some(p => {
-      const data = CONSTANTS.IsV10orNewer() ? p : p.data;
-      return data.flags?.cf?.path || data.name === CONSTANTS.CF_TEMP_ENTITY_NAME;
+      return p.flags?.cf?.path || p.name === CONSTANTS.CF_TEMP_ENTITY_NAME;
     });
     const allHaveCFData = content.every(p => {
-      const data = CONSTANTS.IsV10orNewer() ? p : p.data;
-      return data.flags?.cf?.path || data.name === CONSTANTS.CF_TEMP_ENTITY_NAME;
+      return p.flags?.cf?.path || p.name === CONSTANTS.CF_TEMP_ENTITY_NAME;
     });
 
     if (!allHaveCFData && fallbackFolderName) {
@@ -774,20 +776,18 @@ export default class ScenePacker {
     // Sort the content so that folders are progressively built by building the shallow paths first and then
     // non-compendium folder last (to make use of folders built by CF).
     content.sort((e1, e2) => {
-      const e1Data = CONSTANTS.IsV10orNewer() ? e1 : e1.data;
-      const e2Data = CONSTANTS.IsV10orNewer() ? e2 : e2.data;
-      let cfPath1 = e1Data?.flags?.cf?.path;
-      if (!cfPath1 && e1Data.name === CONSTANTS.CF_TEMP_ENTITY_NAME) {
-        cfPath1 = e1Data?.flags?.cf?.name;
+      let cfPath1 = e1?.flags?.cf?.path;
+      if (!cfPath1 && e1.name === CONSTANTS.CF_TEMP_ENTITY_NAME) {
+        cfPath1 = e1?.flags?.cf?.name;
       }
-      let cfPath2 = e2Data?.flags?.cf?.path;
-      if (!cfPath2 && e2Data.name === CONSTANTS.CF_TEMP_ENTITY_NAME) {
-        cfPath2 = e2Data?.flags?.cf?.name;
+      let cfPath2 = e2?.flags?.cf?.path;
+      if (!cfPath2 && e2.name === CONSTANTS.CF_TEMP_ENTITY_NAME) {
+        cfPath2 = e2?.flags?.cf?.name;
       }
       const e1Name = e1.name;
       const e2Name = e2.name;
-      const e1Sort = e1Data.sort ?? 0;
-      const e2Sort = e2Data.sort ?? 0;
+      const e1Sort = e1.sort ?? 0;
+      const e2Sort = e2.sort ?? 0;
 
       if (!cfPath1 && !cfPath2) {
         // Neither have CF data, use the sort order
@@ -827,20 +827,19 @@ export default class ScenePacker {
     // Build the Compendium Folder structure paths
     for (let i = 0; i < content.length; i++) {
       const entity = content[i];
-      const eData = CONSTANTS.IsV10orNewer() ? entity : entity.data;
-      let cfPath = eData?.flags?.cf?.path;
-      if (!cfPath && eData.name === CONSTANTS.CF_TEMP_ENTITY_NAME) {
-        cfPath = eData?.flags?.cf?.name;
+      let cfPath = entity?.flags?.cf?.path;
+      if (!cfPath && entity.name === CONSTANTS.CF_TEMP_ENTITY_NAME) {
+        cfPath = entity?.flags?.cf?.name;
       }
-      const cfColor = eData?.flags?.cf?.color;
+      const cfColor = entity?.flags?.cf?.color;
       if (!cfPath) {
         continue;
       }
       if (response.folderMap.has(cfPath)) {
         continue;
       }
-      let cfSorting = eData?.flags?.cf?.sorting;
-      const cfSort = eData?.flags?.cf?.sort ?? eData.sort ?? 0;
+      let cfSorting = entity?.flags?.cf?.sorting;
+      const cfSort = entity?.flags?.cf?.sort ?? entity.sort ?? 0;
       if (cfSort && !cfSorting) {
         // This document has a sort value, so it implies manual folder sorting
         cfSorting = 'm';
@@ -862,8 +861,7 @@ export default class ScenePacker {
         }
         // See if a folder already exists
         let folder = game.folders.find((folder) => {
-          const data = CONSTANTS.IsV10orNewer() ? folder : folder.data;
-          const parentId = data.folder?.id ?? data.parent;
+          const parentId = folder.folder?.id ?? folder.parent;
           return folder.name === pathPart && folder.type === entityType && parentId === (parent?.id || null)
         });
         if (folder) {
@@ -913,8 +911,8 @@ export default class ScenePacker {
     }
     if (this.packs.modules.length) {
       const filteredPacks = game.packs.filter((p) => {
-        const isCorrectType = (p.documentName || p.entity) === type;
-        const isCorrectModule = this.packs.modules.includes(p.metadata.packageName || p.metadata.package);
+        const isCorrectType = p.documentName === type;
+        const isCorrectModule = this.packs.modules.includes(p.metadata.packageName);
         const isCorrectSystem = typeof p.metadata.system === 'undefined' || p.metadata.system === game.system.id;
         return isCorrectType && isCorrectModule && isCorrectSystem;
       });
@@ -925,7 +923,7 @@ export default class ScenePacker {
 
     if (!packs.size) {
       // No packs have explicitly been set, default to those belonging to this module
-      const filteredPacks = game.packs.filter(p => (p.metadata.packageName || p.metadata.package) === this.moduleName);
+      const filteredPacks = game.packs.filter(p => p.metadata.packageName === this.moduleName);
       for (const pack of filteredPacks) {
         packs.add(pack.collection);
       }
@@ -1058,7 +1056,7 @@ export default class ScenePacker {
 
     let importedVersion = game.settings.get(this.moduleName, CONSTANTS.SETTING_IMPORTED_VERSION) || '0.0.0';
     const module = game.modules.get(this.moduleName);
-    const moduleVersion = (module?.version ?? module?.data?.version) || '0.0.0';
+    const moduleVersion = module?.version || '0.0.0';
     if (this.welcomeJournal && foundry.utils.isNewerVersion(moduleVersion, importedVersion)) {
       // Display the welcome journal once per new module version
       const j = game.journal.find(j => j.name === this.welcomeJournal &&
@@ -1555,17 +1553,17 @@ export default class ScenePacker {
         sceneData.sources.push('playlist');
       }
 
-      const notes = CONSTANTS.IsV10orNewer() ? scene.notes : scene.data?.notes;
-      if (notes?.size || notes?.length) {
+      const notes = scene.notes;
+      if (notes?.size) {
         sceneData.sources.push('notes');
       }
 
-      const tokens = CONSTANTS.IsV10orNewer() ? scene.tokens : scene.data?.tokens;
-      if (tokens?.size || tokens?.length) {
+      const tokens = scene.tokens;
+      if (tokens?.size) {
         sceneData.sources.push('tokens');
       }
 
-      const tiles = CONSTANTS.IsV10orNewer() ? scene.tiles : scene.data?.tiles;
+      const tiles = scene.tiles;
       if (ScenePacker.GetActiveTilesData(tiles).length) {
         sceneData.sources.push('monks-active-tiles');
       }
@@ -1605,128 +1603,123 @@ export default class ScenePacker {
       } else {
         content = `<p>${game.i18n.format('SCENE-PACKER.worth-packing.verify-ok', {module: moduleName})}</p>`;
       }
-      Dialog.prompt({
-        title: game.i18n.localize('SCENE-PACKER.worth-packing.verify'),
+      DialogV2.prompt({
+        window: {title: 'SCENE-PACKER.worth-packing.verify'},
         content,
-        label: game.i18n.localize('Close'),
-        callback: () => {
-        },
+        ok: {label: 'Close'},
+        rejectClose: false,
       });
     };
 
-    new Dialog({
-      title: game.i18n.localize('SCENE-PACKER.worth-packing.title'),
-      content: content,
-      buttons: {
-        verify: {
-          icon: '<i class="fas fa-check"></i>',
-          label: game.i18n.localize('Verify'),
-          condition: () => activeModules.length && sceneInfo.size,
-          callback: () => {
-            let internalContent = game.i18n.localize('SCENE-PACKER.worth-packing.verify-intro');
-            internalContent += `<p>${game.i18n.localize('SCENE-PACKER.worth-packing.verify-select')}</p>`;
-            internalContent += '<select id="module-name">';
-            activeModules.forEach(m => {
-              internalContent += `<option value="${m}">${m}</option>`;
-            });
-            internalContent += '</select>';
-            internalContent += `<p>${game.i18n.localize('SCENE-PACKER.worth-packing.verify-slow')}</p>`;
-            internalContent += '<p><hr></p>';
-            new Dialog({
-              title: game.i18n.localize('SCENE-PACKER.worth-packing.verify'),
-              content: internalContent,
-              buttons: {
-                verify: {
-                  icon: '<i class="fas fa-check"></i>',
-                  label: game.i18n.localize('Verify'),
-                  callback: async (html) => {
-                    let moduleName = html.find('#module-name')[0].value;
-                    let missing = new Map(sceneInfo);
-                    if (!moduleName) {
-                      return displaySummary('undefined', missing);
-                    }
-                    const instance = globalScenePacker.instances[moduleName];
-                    if (!instance) {
-                      return displaySummary(moduleName, missing);
-                    }
-                    const packs = game.packs.filter(p => (p.metadata.packageName || p.metadata.package) === moduleName && (p.documentName || p.entity) === 'Scene');
-                    if (!packs.length) {
-                      return displaySummary(moduleName, missing);
-                    }
-
-                    const di = new Dialog({
-                      title: game.i18n.localize('Verify'),
-                      content: `<p>${game.i18n.localize('SCENE-PACKER.worth-packing.verify-wait')}</p>`,
-                      buttons: {
-                        close: {
-                          icon: '<i class="fas fa-check"></i>',
-                          label: game.i18n.localize('Close'),
-                          callback: () => {
-                          },
-                        },
-                      },
-                      default: 'close',
-                    });
-                    di.render(true);
-
-                    for (const pack of packs) {
-                      const packData = await pack.getDocuments();
-                      for (const scene of packData) {
-                        const sourceId = scene.getFlag(CONSTANTS.MODULE_NAME, 'sourceId');
-                        if (!sourceId) {
-                          continue;
-                        }
-                        const localScene = ScenePacker.FindEntity(sourceId);
-                        if (!localScene?.id) {
-                          continue;
-                        }
-                        const missingData = missing.get(localScene.id)
-                        if (!missingData) {
-                          continue;
-                        }
-                        if (ScenePacker.HasPackedData(scene, moduleName)) {
-                          missing.delete(localScene.id);
-                          continue;
-                        }
-
-                        missingData.reason = game.i18n.localize('SCENE-PACKER.worth-packing.verify-not-packed');
-                        missing.set(localScene.id, missingData);
-                      }
-                    }
-
-                    missing.forEach((value, key) => {
-                      if (!value.reason) {
-                        value.reason = game.i18n.localize('SCENE-PACKER.worth-packing.verify-not-found');
-                        missing.set(key, value);
-                      }
-                    });
-
-                    if (di && typeof di.close === 'function') {
-                      // Wrap in a setTimeout to make sure the application has finished rendering it, otherwise it won't close.
-                      setTimeout(() => {
-                        di.close({force: true});
-                      }, 0)
-                    }
-
-                    return displaySummary(moduleName, missing);
-                  },
-                },
-                cancel: {
-                  icon: '<i class="fas fa-times"></i>',
-                  label: game.i18n.localize('Cancel'),
+    const worthPackingButtons = [];
+    if (activeModules.length && sceneInfo.size) {
+      worthPackingButtons.push({
+        action: 'verify',
+        icon: 'fas fa-check',
+        label: 'Verify',
+        callback: () => {
+          let internalContent = game.i18n.localize('SCENE-PACKER.worth-packing.verify-intro');
+          internalContent += `<p>${game.i18n.localize('SCENE-PACKER.worth-packing.verify-select')}</p>`;
+          internalContent += '<select name="module-name">';
+          activeModules.forEach(m => {
+            internalContent += `<option value="${m}">${m}</option>`;
+          });
+          internalContent += '</select>';
+          internalContent += `<p>${game.i18n.localize('SCENE-PACKER.worth-packing.verify-slow')}</p>`;
+          internalContent += '<p><hr></p>';
+          new DialogV2({
+            window: {title: 'SCENE-PACKER.worth-packing.verify'},
+            content: internalContent,
+            buttons: [
+              {
+                action: 'verify',
+                icon: 'fas fa-check',
+                label: 'Verify',
+                default: true,
+                callback: (event, button) => {
+                  verifyModule(button.form.elements['module-name'].value);
                 },
               },
-            }).render(true);
-          },
+              {
+                action: 'cancel',
+                icon: 'fas fa-times',
+                label: 'Cancel',
+              },
+            ],
+          }).render({force: true});
         },
-        close: {
-          icon: '<i class="fas fa-times"></i>',
-          label: game.i18n.localize('Close'),
-          callback: () => {
-          },
-        },
-      },
-    }).render(true);
+      });
+    }
+    worthPackingButtons.push({
+      action: 'dismiss',
+      icon: 'fas fa-times',
+      label: 'Close',
+      default: true,
+    });
+
+    const verifyModule = async (moduleName) => {
+      let missing = new Map(sceneInfo);
+      if (!moduleName) {
+        return displaySummary('undefined', missing);
+      }
+      const instance = globalScenePacker.instances[moduleName];
+      if (!instance) {
+        return displaySummary(moduleName, missing);
+      }
+      const packs = game.packs.filter(p => p.metadata.packageName === moduleName && p.documentName === 'Scene');
+      if (!packs.length) {
+        return displaySummary(moduleName, missing);
+      }
+
+      const di = progressDialog('Verify', `<p>${game.i18n.localize('SCENE-PACKER.worth-packing.verify-wait')}</p>`);
+
+      for (const pack of packs) {
+        const packData = await pack.getDocuments();
+        for (const scene of packData) {
+          const sourceId = scene.getFlag(CONSTANTS.MODULE_NAME, 'sourceId');
+          if (!sourceId) {
+            continue;
+          }
+          const localScene = ScenePacker.FindEntity(sourceId);
+          if (!localScene?.id) {
+            continue;
+          }
+          const missingData = missing.get(localScene.id)
+          if (!missingData) {
+            continue;
+          }
+          if (ScenePacker.HasPackedData(scene, moduleName)) {
+            missing.delete(localScene.id);
+            continue;
+          }
+
+          missingData.reason = game.i18n.localize('SCENE-PACKER.worth-packing.verify-not-packed');
+          missing.set(localScene.id, missingData);
+        }
+      }
+
+      missing.forEach((value, key) => {
+        if (!value.reason) {
+          value.reason = game.i18n.localize('SCENE-PACKER.worth-packing.verify-not-found');
+          missing.set(key, value);
+        }
+      });
+
+      if (di && typeof di.close === 'function') {
+        // Wrap in a setTimeout to make sure the application has finished rendering it, otherwise it won't close.
+        setTimeout(() => {
+          di.close();
+        }, 0)
+      }
+
+      return displaySummary(moduleName, missing);
+    };
+
+    new DialogV2({
+      window: {title: 'SCENE-PACKER.worth-packing.title'},
+      content: content,
+      buttons: worthPackingButtons,
+    }).render({force: true});
   }
 
   /**
@@ -1748,7 +1741,7 @@ export default class ScenePacker {
     // Store details about which module and version packed the Scene
     await scene.setFlag(CONSTANTS.MODULE_NAME, CONSTANTS.FLAGS_SOURCE_MODULE, this.moduleName);
     const module = game.modules.get(CONSTANTS.MODULE_NAME);
-    const moduleVersion = (module?.version ?? module?.data?.version) || '0.0.0';
+    const moduleVersion = module?.version || '0.0.0';
     await scene.setFlag(CONSTANTS.MODULE_NAME, CONSTANTS.FLAGS_PACKED_VERSION, moduleVersion);
 
 
@@ -1763,7 +1756,7 @@ export default class ScenePacker {
     }
     await scene.setFlag(this.moduleName, CONSTANTS.FLAGS_SCENE_JOURNAL, sceneJournalInfo);
 
-    const initialSceneLocation = CONSTANTS.IsV10orNewer() ? scene.initial : scene.data?.initial;
+    const initialSceneLocation = scene.initial;
     if (initialSceneLocation) {
       await scene.setFlag(this.moduleName, CONSTANTS.FLAGS_SCENE_POSITION, initialSceneLocation);
     }
@@ -1775,7 +1768,7 @@ export default class ScenePacker {
       }
     }
 
-    const sceneNotes = CONSTANTS.IsV10orNewer() ? scene.notes : scene.data.notes;
+    const sceneNotes = scene.notes;
     /**
      * journalInfo is the data that gets passed to findMissingJournals
      */
@@ -1788,9 +1781,9 @@ export default class ScenePacker {
       const compendiumJournal = await this.FindJournalInCompendiums(journalData, this.getSearchPacksForType('JournalEntry'));
 
       // Take a copy of the original note adding in the sourceId, journal name and folder name it belongs to
-      const folderId = CONSTANTS.IsV10orNewer() ? journalData?.folder : journalData?.data?.folder;
+      const folderId = journalData?.folder;
       const folder = game.folders.get(folderId);
-      const folderName = CONSTANTS.IsV10orNewer() ? folder?.name : folder?.data?.name;
+      const folderName = folder?.name;
       return foundry.utils.mergeObject(
         note,
         {
@@ -1833,7 +1826,7 @@ export default class ScenePacker {
       );
     }
 
-    const sceneTiles = CONSTANTS.IsV10orNewer() ? scene.tiles : scene.data?.tiles;
+    const sceneTiles = scene.tiles;
     /**
      * tileInfo is the data referenced by Monk's Active Tile Triggers that needs packing.
      */
@@ -1864,11 +1857,11 @@ export default class ScenePacker {
       await scene.setFlag(this.moduleName, CONSTANTS.FLAGS_TILES, tileInfo);
     }
 
-    const sceneTokens = CONSTANTS.IsV10orNewer() ? scene.tokens : scene.data.tokens;
+    const sceneTokens = scene.tokens;
     /**
      * tokenInfo is the data that gets passed to findMissingTokens
      */
-    const tokenInfoResults = await Promise.allSettled(sceneTokens.filter(a => a?.actorId || a?.data?.actorId)
+    const tokenInfoResults = await Promise.allSettled(sceneTokens.filter(a => a?.actorId)
       .map(async token => {
         // Pull the sourceId of the actor, preferring the Actor entry in the module's compendium.
         let sourceId = '';
@@ -1877,17 +1870,15 @@ export default class ScenePacker {
         if (typeof token.getFlag === 'function') {
           sourceId = token.getFlag(CONSTANTS.MODULE_NAME, 'sourceId');
         }
-        const actorId = token?.actorId || token?.data?.actorId;
+        const actorId = token?.actorId;
         if (actorId) {
           const actor = game.actors.get(actorId);
           if (actor) {
             if (!sourceId) {
               sourceId = actor.uuid;
             }
-            if (CONSTANTS.IsV10orNewer() && actor.name) {
+            if (actor.name) {
               actorName = actor.name;
-            } else if (actor.data?.name) {
-              actorName = actor.data.name;
             }
             compendiumSourceId = actor._stats?.compendiumSource ?? actor.flags?.core?.sourceId;
             if (!compendiumSourceId || !compendiumSourceId.startsWith(`Compendium.${this.moduleName}.`)) {
@@ -1905,8 +1896,8 @@ export default class ScenePacker {
           compendiumSourceId: compendiumSourceId,
           tokenName: token?.name,
           actorName: actorName,
-          x: token?.x ?? token?.data?.x,
-          y: token?.y ?? token?.data?.y,
+          x: token?.x,
+          y: token?.y,
         };
       }));
     const tokenInfo = tokenInfoResults.filter(result => result.status === 'fulfilled').map(result => result.value);
@@ -1957,7 +1948,7 @@ export default class ScenePacker {
       ui.notifications.error(
         game.i18n.localize('SCENE-PACKER.notifications.find-journal-compendium.no-packs'),
       );
-      const packs = game.packs.filter(p => (p.metadata.packageName || p.metadata.package) === this.moduleName && (p.documentName || p.entity) === 'JournalEntry');
+      const packs = game.packs.filter(p => p.metadata.packageName === this.moduleName && p.documentName === 'JournalEntry');
       const packOptions = packs.length ?
                           `"${packs.map(p => p.collection).join('", "')}"` :
                           game.i18n.localize('SCENE-PACKER.notifications.find-journal-compendium.no-packs-in-module');
@@ -2076,8 +2067,8 @@ export default class ScenePacker {
     // There is more than one possible match, check the Journal contents for an exact match.
     for (let i = 0; i < possibleMatches.length; i++) {
       const entity = possibleMatches[i];
-      const journalContent = CONSTANTS.IsV10orNewer() ? journal.content : journal.data.content;
-      const entityContent = CONSTANTS.IsV10orNewer() ? entity.content : entity.data.content;
+      const journalContent = journal.content;
+      const entityContent = entity.content;
       if (journalContent === entityContent) {
         compendiumJournal = entity;
         break;
@@ -2123,7 +2114,7 @@ export default class ScenePacker {
       ui.notifications.error(
         game.i18n.localize('SCENE-PACKER.notifications.actor-journal-compendium.no-packs'),
       );
-      const packs = game.packs.filter(p => (p.metadata.packageName || p.metadata.package) === this.moduleName && (p.documentName || p.entity) === 'Actor');
+      const packs = game.packs.filter(p => p.metadata.packageName === this.moduleName && p.documentName === 'Actor');
       const packOptions = packs.length ?
                           `"${packs.map(p => p.collection).join('", "')}"` :
                           game.i18n.localize('SCENE-PACKER.notifications.find-actor-compendium.no-packs-in-module');
@@ -2352,8 +2343,8 @@ export default class ScenePacker {
     // There is more than one possible match, check the Playlist contents for an exact match.
     for (let i = 0; i < possibleMatches.length; i++) {
       const entity = possibleMatches[i];
-      const playlistSounds = CONSTANTS.IsV10orNewer() ? playlist.sounds : playlist.data.sounds;
-      const entitySounds = CONSTANTS.IsV10orNewer() ? entity.sounds : entity.data.sounds;
+      const playlistSounds = playlist.sounds;
+      const entitySounds = entity.sounds;
       if (Array.from(playlistSounds.keys()) === Array.from(entitySounds.keys())) {
         compendiumPlaylist = entity;
         break;
@@ -2768,22 +2759,13 @@ export default class ScenePacker {
             } else if (folderData.folderId) {
               cData.folder = folderData.folderId;
             }
-            cData['flags.core.sourceId'] = c.uuid;
+            foundry.utils.setProperty(cData, 'flags.core.sourceId', c.uuid);
 
             // Set the sorting value
             if (cData.flags?.cf?.sort) {
               cData.sort = cData.flags.cf.sort;
             }
 
-            if (!CONSTANTS.IsV10orNewer()) {
-              // Patch "Sight angle must be between 1 and 360 degrees." error
-              if (cData.token?.sightAngle === 0) {
-                cData.token.sightAngle = 360;
-              }
-              if (cData.token?.lightAngle === 0) {
-                cData.token.lightAngle = 360;
-              }
-            }
             return cData;
           }),
         );
@@ -2802,11 +2784,7 @@ export default class ScenePacker {
           ),
         );
       }
-      let createdEntity = await entityClass.create(createData, {keepId: true});
-      if (!Array.isArray(createdEntity)) {
-        createdEntity = [createdEntity];
-      }
-      return createdEntities.concat(createdEntity);
+      return createdEntities.concat(await createOrReplace(entityClass, createData));
     }
 
     return createdEntities;
@@ -2902,8 +2880,7 @@ export default class ScenePacker {
         }
       });
       const folderIDs = game.folders.filter((f) => {
-        const data = CONSTANTS.IsV10orNewer() ? f : f.data;
-        return data.type === 'JournalEntry' && folderNames.includes(data.name)
+        return f.type === 'JournalEntry' && folderNames.includes(f.name)
       }).map((f) => f.id);
       missing = Array.from(missing_name_matches)
         .filter((info) => {
@@ -2912,8 +2889,7 @@ export default class ScenePacker {
           if (!j) {
             return true;
           }
-          const jData = CONSTANTS.IsV10orNewer() ? j : j.data;
-          return folderIDs.length && !folderIDs.includes(jData.folder);
+          return folderIDs.length && !folderIDs.includes(j.folder);
         });
     }
 
@@ -2966,8 +2942,7 @@ export default class ScenePacker {
         }
       });
       const folderIDs = game.folders.filter((f) => {
-        const data = CONSTANTS.IsV10orNewer() ? f : f.data;
-        return data.type === 'Macro' && folderNames.includes(data.name)
+        return f.type === 'Macro' && folderNames.includes(f.name)
       }).map((f) => f.id);
       missing = Array.from(missing_name_matches)
         .filter((info) => {
@@ -2976,8 +2951,7 @@ export default class ScenePacker {
           if (!m) {
             return true;
           }
-          const mData = CONSTANTS.IsV10orNewer() ? m : m.data;
-          return folderIDs.length && !folderIDs.includes(mData.folder);
+          return folderIDs.length && !folderIDs.includes(m.folder);
         });
     }
 
@@ -3005,8 +2979,7 @@ export default class ScenePacker {
 
     if (folder?.id) {
       actor = game.actors.contents.find((a) => {
-        const data = CONSTANTS.IsV10orNewer() ? a : a.data;
-        return data.name === tokenName && data.folder === folder.id && !a.getFlag(CONSTANTS.MODULE_NAME, 'deprecated')
+        return a.name === tokenName && a.folder === folder.id && !a.getFlag(CONSTANTS.MODULE_NAME, 'deprecated')
       });
       if (actor) {
         // Found a direct Token <-> Actor name match in the Adventure folder
@@ -3038,7 +3011,7 @@ export default class ScenePacker {
    */
   findActorForToken(token, tokenWorldData, folder) {
     // Check if we have a direct match within the token world data and game actors
-    const actorId = token?.actorId || token?.data?.actorId;
+    const actorId = token?.actorId;
     if (actorId) {
       const tData = tokenWorldData.find(t => t.sourceId === `Actor.${actorId}` && t.compendiumSourceId);
       if (tData) {
@@ -3072,8 +3045,8 @@ export default class ScenePacker {
     // No direct name lookup found, get the Actor name from the token world data at the same
     // coordinates with the same Token name
     let actorRef = tokenWorldData.find((a) => {
-      let tokenX = token?.x ?? token?.data?.x;
-      let tokenY = token?.y ?? token?.data?.y;
+      let tokenX = token?.x;
+      let tokenY = token?.y;
       return a.x === tokenX && a.y === tokenY && a.tokenName === token?.name;
     });
     if (actorRef) {
@@ -3310,14 +3283,12 @@ export default class ScenePacker {
     }
 
     const folder = game.folders.find((f) => {
-      const data = CONSTANTS.IsV10orNewer() ? f : f.data;
-      return data.type === 'Actor' && data.name === this.adventureName;
+      return f.type === 'Actor' && f.name === this.adventureName;
     });
     let updates = [];
     let missing = [];
 
-    const sceneData = CONSTANTS.IsV10orNewer() ? scene : scene.data;
-    sceneData.tokens.forEach((t) => {
+    scene.tokens.forEach((t) => {
       let actor = this.findActorForToken(t, tokenInfo, folder);
       if (actor) {
         updates.push({
@@ -3400,7 +3371,7 @@ export default class ScenePacker {
 
     function getIconForNote(note) {
       // Replace icon with a Book if the image doesn't exist.
-      let icon = note.texture?.src ?? note.icon;
+      let icon = note.texture?.src;
       if (!icon) {
         return 'icons/svg/book.svg';
       }
@@ -3410,20 +3381,15 @@ export default class ScenePacker {
     }
 
     journalInfo.forEach((note) => {
+      const {journalName, folderName, ...noteData} = note;
       const update = {
         entryId: findJournalIDForNote(note),
-        name: note.journalName || note.name || note.text,
-        '-=journalName': null,
-        '-=folderName': null,
+        name: journalName || note.name || note.text,
       };
       const icon = getIconForNote(note);
-      if (CONSTANTS.IsV10orNewer()) {
-        update['texture.src'] = icon;
-      } else {
-        update.icon = icon;
-      }
+      update['texture.src'] = icon;
       updates.push(foundry.utils.mergeObject(
-        note,
+        noteData,
         update,
         {inplace: false},
       ));
@@ -3549,8 +3515,7 @@ export default class ScenePacker {
     let folderData = await this.buildFolderStructureForPackContent([entity], type, this.adventureName);
 
     // Check for Compendium Folder structure data
-    const entityData = CONSTANTS.IsV10orNewer() ? entity : entity.data;
-    const cfPath = entityData?.flags?.cf?.path;
+    const cfPath = entity?.flags?.cf?.path;
     if (cfPath && folderData.folderMap.has(cfPath)) {
       update.folder = folderData.folderMap.get(cfPath)?.id || null;
     } else if (folderData.folderId) {
@@ -3558,15 +3523,15 @@ export default class ScenePacker {
     }
 
     // Set the sorting value
-    if (entityData?.flags?.cf?.sort) {
-      update.sort = entityData.flags.cf.sort;
+    if (entity?.flags?.cf?.sort) {
+      update.sort = entity.flags.cf.sort;
     }
 
     if (type === 'JournalEntry') {
       const data = collection.fromCompendium(entity, {clearSort: false, keepId: true});
       if (ScenePacker.ConvertUnregisteredJournalPages(data)) {
         // fromCompendium sets the source (flags.core.sourceId pre-v12, _stats.compendiumSource from v12)
-        return await collection.documentClass.create(foundry.utils.mergeObject(data, update), {keepId: true});
+        return (await createOrReplace(collection.documentClass, [foundry.utils.mergeObject(data, update)]))[0];
       }
     }
 
@@ -3594,10 +3559,9 @@ export default class ScenePacker {
       await scene.update({initial: sceneInitialPosition});
     }
 
-    const sceneData = CONSTANTS.IsV10orNewer() ? scene : scene.data;
     if (scenePlaylist) {
       const playlist = await this.ImportByUuid(scenePlaylist);
-      if (playlist && playlist?.id !== sceneData.playlist) {
+      if (playlist && playlist?.id !== scene.playlist) {
         await scene.update({playlist: playlist.id});
       }
     }
@@ -3658,7 +3622,7 @@ export default class ScenePacker {
           showUI,
         )
       }
-      const activeTileResponse = await this.unpackActiveTiles(ScenePacker.GetActiveTilesData(sceneData.tiles), tilesInfo);
+      const activeTileResponse = await this.unpackActiveTiles(ScenePacker.GetActiveTilesData(scene.tiles), tilesInfo);
       if (activeTileResponse?.tilesCount && activeTileResponse?.actionsCount && activeTileResponse?.updates?.length) {
         await scene.updateEmbeddedDocuments('Tile', activeTileResponse.updates);
         this.log(
@@ -3772,12 +3736,11 @@ export default class ScenePacker {
    * @return {boolean}
    */
   static ActorHasActiveTilesData(actor) {
-    const data = CONSTANTS.IsV10orNewer() ? actor : actor?.data;
-    if (!data) {
+    if (!actor) {
       return false;
     }
 
-    let tokenAttacherData = foundry.utils.getProperty(data, 'token.flags.token-attacher.prototypeAttached');
+    let tokenAttacherData = foundry.utils.getProperty(actor, 'token.flags.token-attacher.prototypeAttached');
     if (!tokenAttacherData?.Tile?.length) {
       return false;
     }
@@ -3797,8 +3760,7 @@ export default class ScenePacker {
 
     return tiles.filter(
       (tile) => {
-        const tileData = CONSTANTS.IsV10orNewer() ? tile : tile?.data || tile;
-        const actions = foundry.utils.getProperty(tileData, 'flags.monks-active-tiles.actions') || [];
+        const actions = foundry.utils.getProperty(tile, 'flags.monks-active-tiles.actions') || [];
         return actions.filter(
           (a) =>
             a?.data?.macroid ||
@@ -3826,9 +3788,8 @@ export default class ScenePacker {
 
     const tileInfoResults = await Promise.allSettled(
       ScenePacker.GetActiveTilesData(tiles).map(async (tile) => {
-        const tileData = CONSTANTS.IsV10orNewer() ? tile : tile?.data || tile;
         const actions = await Promise.allSettled(
-          (getProperty(tileData, 'flags.monks-active-tiles.actions') || [])
+          (foundry.utils.getProperty(tile, 'flags.monks-active-tiles.actions') || [])
             .filter(
               (a) =>
                 a?.data?.macroid ||
@@ -3966,8 +3927,7 @@ export default class ScenePacker {
         continue;
       }
       let changed = false;
-      const tileData = CONSTANTS.IsV10orNewer() ? tile : tile?.data || tile;
-      const actions = foundry.utils.getProperty(tileData, 'flags.monks-active-tiles.actions') || [];
+      const actions = foundry.utils.getProperty(tile, 'flags.monks-active-tiles.actions') || [];
       // Unpack entity references
       for (const action of actions) {
         const compendiumSourceId = tileInfo.actions?.find(a => a.actionID === action.id)?.compendiumSourceId;
@@ -4181,12 +4141,11 @@ export default class ScenePacker {
       return;
     }
 
-    const journalData = CONSTANTS.IsV10orNewer() ? journal : journal?.data;
-    if (!journalData) {
+    if (!journal) {
       return;
     }
 
-    if (!foundry.utils.getProperty(journalData, 'flags.scene-packer')) {
+    if (!foundry.utils.getProperty(journal, 'flags.scene-packer')) {
       return;
     }
 
@@ -4204,12 +4163,11 @@ export default class ScenePacker {
       return;
     }
 
-    const journalData = CONSTANTS.IsV10orNewer() ? journal : journal?.data;
-    if (!journalData) {
+    if (!journal) {
       return;
     }
 
-    const enhancedJournal = foundry.utils.getProperty(journalData, 'flags.monks-enhanced-journal');
+    const enhancedJournal = foundry.utils.getProperty(journal, 'flags.monks-enhanced-journal');
     let enhancedActor = enhancedJournal?.actor;
     if (!enhancedActor) {
       return;
@@ -4258,17 +4216,16 @@ export default class ScenePacker {
       return;
     }
 
-    const journalData = CONSTANTS.IsV10orNewer() ? journal : journal?.data;
-    if (!journalData) {
+    if (!journal) {
       return;
     }
 
-    const enhancedJournal = foundry.utils.getProperty(journalData, 'flags.monks-enhanced-journal');
+    const enhancedJournal = foundry.utils.getProperty(journal, 'flags.monks-enhanced-journal');
     if (!enhancedJournal?.relationships?.length) {
       return;
     }
 
-    const journalSourceID = (getProperty(journalData, 'flags.scene-packer.sourceId') || `JournalEntry.${journal.id}`).split('.').pop();
+    const journalSourceID = (foundry.utils.getProperty(journal, 'flags.scene-packer.sourceId') || `JournalEntry.${journal.id}`).split('.').pop();
     let hasChanges = false;
     const relationships = enhancedJournal.relationships;
     for (const relationship of relationships) {
@@ -4297,11 +4254,10 @@ export default class ScenePacker {
           hasChanges = true;
         }
 
-        const relatedJournalData = CONSTANTS.IsV10orNewer() ? relatedJournal : relatedJournal?.data;
 
         // See if there's a backreference that needs adding or updating
         let backreferenceNeedsSaving = false;
-        let relationships = foundry.utils.getProperty(relatedJournalData, 'flags.monks-enhanced-journal.relationships') || [];
+        let relationships = foundry.utils.getProperty(relatedJournal, 'flags.monks-enhanced-journal.relationships') || [];
         const existingReference = relationships.find(r => r.id === journal.id || r.id === journalSourceID);
         if (existingReference) {
           if (existingReference.id !== journal.id) {
@@ -4347,12 +4303,11 @@ export default class ScenePacker {
       return;
     }
 
-    const journalData = CONSTANTS.IsV10orNewer() ? journal : journal?.data;
-    if (!journalData) {
+    if (!journal) {
       return;
     }
 
-    const enhancedJournal = foundry.utils.getProperty(journalData, 'flags.monks-enhanced-journal');
+    const enhancedJournal = foundry.utils.getProperty(journal, 'flags.monks-enhanced-journal');
     if (!enhancedJournal?.actors?.length) {
       return;
     }
@@ -4412,8 +4367,7 @@ export default class ScenePacker {
     for (let i = 0; i < journals.length; i++) {
       const journal = journals[i];
       let quickEncounter = {};
-      const journalData = CONSTANTS.IsV10orNewer() ? journal : journal.data;
-      const quickEncounterData = foundry.utils.getProperty(journalData, 'flags.quick-encounters.quickEncounter');
+      const quickEncounterData = foundry.utils.getProperty(journal, 'flags.quick-encounters.quickEncounter');
       if (!quickEncounterData) {
         continue;
       }
@@ -4454,7 +4408,7 @@ export default class ScenePacker {
         return;
       }
 
-      const originalData = duplicate(quickEncounter);
+      const originalData = foundry.utils.duplicate(quickEncounter);
       const updates = [];
 
       // Update the journal reference
@@ -4632,7 +4586,7 @@ export default class ScenePacker {
     }
 
     locked = !!locked;
-    const compendiums = game.packs.filter(p => (p.metadata.packageName || p.metadata.package) === moduleName);
+    const compendiums = game.packs.filter(p => p.metadata.packageName === moduleName);
     for (const pack of compendiums) {
       await pack.configure({ locked });
     }
@@ -4642,7 +4596,7 @@ export default class ScenePacker {
                 'SCENE-PACKER.world-conversion.compendiums.unlock';
       ui.notifications.info(
         game.i18n.format(key, {
-          list: compendiums.map(p => `${(p.metadata.packageName || p.metadata.package)}.${p.metadata.name}`).join(', '),
+          list: compendiums.map(p => `${p.metadata.packageName}.${p.metadata.name}`).join(', '),
           locked: locked,
         }),
       );
@@ -4656,15 +4610,8 @@ export default class ScenePacker {
    */
   static async updateEntityDefaultPermission(entity) {
     // Ensure that there's a default permission set
-    if (CONSTANTS.IsV10orNewer()) {
-      if (entity.ownership && typeof entity.ownership.default === 'undefined') {
-        await entity.updateSource({ownership: {default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE}});
-      }
-    } else {
-      if (entity.data?.permission && typeof entity.data.permission.default === 'undefined') {
-        const permissionOptions = CONST.DOCUMENT_PERMISSION_LEVELS ?? CONST.ENTITY_PERMISSIONS;
-        await entity.update({permission: {default: permissionOptions.NONE}});
-      }
+    if (entity.ownership && typeof entity.ownership.default === 'undefined') {
+      await entity.updateSource({ownership: {default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE}});
     }
 
     const sourceId = entity._stats?.compendiumSource ?? entity.flags?.core?.sourceId;
@@ -4678,13 +4625,9 @@ export default class ScenePacker {
     if (sourceId.startsWith('Compendium.scene-packer') || scenePackerInstances.some(p => sourceId.startsWith(`Compendium.${p}.`))) {
       // Import was from an active Scene Packer compendium, update the default permission if possible
       const defaultPermission = entity.getFlag(CONSTANTS.MODULE_NAME, CONSTANTS.FLAGS_DEFAULT_PERMISSION);
-      const currentPermission = entity.ownership?.default ?? entity.data?.permission?.default;
+      const currentPermission = entity.ownership?.default;
       if (defaultPermission && currentPermission !== defaultPermission) {
-        if (CONSTANTS.IsV10orNewer()) {
-          await entity.updateSource({ownership: {default: defaultPermission}});
-        } else {
-          await entity.update({permission: {default: defaultPermission}});
-        }
+        await entity.updateSource({ownership: {default: defaultPermission}});
       }
     }
   }
@@ -4709,21 +4652,21 @@ export default class ScenePacker {
     }
 
     // Get all the compendium packs that belong to the requested module
-    const allPacks = game.packs.filter(p => (p.metadata.packageName || p.metadata.package) === moduleName);
+    const allPacks = game.packs.filter(p => p.metadata.packageName === moduleName);
     const instance = new ScenePacker({moduleName});
     /**
      * @type {{ActorPacks: *[], ItemPacks: *[], ScenePacks: *[], JournalEntryPacks: *[], MacroPacks: *[], RollTablePacks: *[], PlaylistPacks: *[]}}
      */
     const packs = {};
-    const compendiumTypes = CONST.COMPENDIUM_DOCUMENT_TYPES || CONST.COMPENDIUM_ENTITY_TYPES;
+    const compendiumTypes = CONST.COMPENDIUM_DOCUMENT_TYPES;
     for (let i = 0; i < compendiumTypes.length; i++) {
       const type = compendiumTypes[i];
       const uniquePacks = new Set(allPacks.filter((p) => p.documentName === type));
 
       if (instance.packs.modules.length) {
         const packs = game.packs.filter(p => {
-          const isCorrectType = (p.documentName || p.entity) === type;
-          const isCorrectModule = instance.packs.modules.includes((p.metadata.packageName || p.metadata.package));
+          const isCorrectType = p.documentName === type;
+          const isCorrectModule = instance.packs.modules.includes(p.metadata.packageName);
           const isCorrectSystem = typeof p.metadata.system === 'undefined' || p.metadata.system === game.system.id;
           return isCorrectType && isCorrectModule && isCorrectSystem;
         });
@@ -4779,11 +4722,13 @@ export default class ScenePacker {
 
     // Lock the module compendiums again
     if (!dryRun) {
-      Dialog.confirm({
-        title: game.i18n.localize('SCENE-PACKER.world-conversion.compendiums.lock-prompt-title'),
+      DialogV2.confirm({
+        window: {title: 'SCENE-PACKER.world-conversion.compendiums.lock-prompt-title'},
         content: game.i18n.format('SCENE-PACKER.world-conversion.compendiums.lock-prompt', {moduleName}),
-        label: game.i18n.localize('SCENE-PACKER.world-conversion.compendiums.lock-prompt-button'),
-        yes: async () => {
+        yes: {label: 'SCENE-PACKER.world-conversion.compendiums.lock-prompt-button'},
+        rejectClose: false,
+      }).then(async (lock) => {
+        if (lock) {
           await ScenePacker.SetModuleCompendiumLockState(true, moduleName);
         }
       });
@@ -4834,7 +4779,7 @@ export default class ScenePacker {
         typeName = 'table';
         break;
     }
-    for (const pack of entryPacks.filter(p => (p.metadata.packageName || p.metadata.package) === moduleName)) {
+    for (const pack of entryPacks.filter(p => p.metadata.packageName === moduleName)) {
       ScenePacker.logType(
         moduleName,
         'info',
@@ -4853,144 +4798,136 @@ export default class ScenePacker {
         let content;
         switch (type) {
           case 'JournalEntryPacks':
-            if (CONSTANTS.IsV10orNewer()) {
-              const pages = document.pages?.filter(p => p.type === 'text' && (p.text?.content || p.text?.markdown)) || [];
-              if (pages.length) {
-                const pageUpdates = [];
-                for (const page of pages) {
-                  let path = 'text.content';
-                  let originalContent = page.text.content;
-                  if (page.text.format === CONST.JOURNAL_ENTRY_PAGE_FORMATS.MARKDOWN) {
-                    path = 'text.markdown';
-                    originalContent = page.text.markdown;
-                  }
-
-                  let {
-                    newContent,
-                    references,
-                    hyperlinksChanged,
-                  } = await this.relinkContent(originalContent, entry, page, {domParser, rex, moduleName, packs, pack, typeName});
-
-                  if (newContent !== originalContent) {
-                    ScenePacker.logType(
-                      moduleName,
-                      'info',
-                      true,
-                      game.i18n.format(
-                        'SCENE-PACKER.world-conversion.compendiums.updating-reference',
-                        {
-                          count: new Intl.NumberFormat().format(references.size + hyperlinksChanged),
-                          name: page.name,
-                        },
-                      ),
-                    );
-                    pageUpdates.push({
-                      _id: page._id,
-                      [path]: newContent,
-                    })
-                  }
+            const pages = document.pages?.filter(p => p.type === 'text' && (p.text?.content || p.text?.markdown)) || [];
+            if (pages.length) {
+              const pageUpdates = [];
+              for (const page of pages) {
+                let path = 'text.content';
+                let originalContent = page.text.content;
+                if (page.text.format === CONST.JOURNAL_ENTRY_PAGE_FORMATS.MARKDOWN) {
+                  path = 'text.markdown';
+                  originalContent = page.text.markdown;
                 }
-                if (!dryRun && pageUpdates.length) {
-                  await document.updateEmbeddedDocuments('JournalEntryPage', pageUpdates);
+
+                let {
+                  newContent,
+                  references,
+                  hyperlinksChanged,
+                } = await this.relinkContent(originalContent, entry, page, {domParser, rex, moduleName, packs, pack, typeName});
+
+                if (newContent !== originalContent) {
+                  ScenePacker.logType(
+                    moduleName,
+                    'info',
+                    true,
+                    game.i18n.format(
+                      'SCENE-PACKER.world-conversion.compendiums.updating-reference',
+                      {
+                        count: new Intl.NumberFormat().format(references.size + hyperlinksChanged),
+                        name: page.name,
+                      },
+                    ),
+                  );
+                  pageUpdates.push({
+                    _id: page._id,
+                    [path]: newContent,
+                  })
                 }
               }
-              content = document?.content;
-            } else {
-              content = document?.data?.content;
+              if (!dryRun && pageUpdates.length) {
+                await document.updateEmbeddedDocuments('JournalEntryPage', pageUpdates);
+              }
             }
+            content = document?.content;
             break;
           case 'ItemPacks':
-            if (CONSTANTS.IsV10orNewer()) {
-              content = document?.system?.description?.value;
-              if (document.advancement) {
-                // D&D5e items have an advancement property that may contain links to other items
-                for (const item of Object.values(document.advancement.byId || {})) {
-                  let itemGrantsChanged = false;
-                  let itemGrants = foundry.utils.deepClone(item.configuration?.items || []);
-                  for (let i = 0; i < itemGrants.length; i++) {
-                    const itemGrant = itemGrants[i];
-                    if (itemGrant.startsWith('Compendium.')) {
-                      continue;
-                    }
-                    const itemToGrant = ScenePacker.FindEntity(itemGrant);
-                    if (!itemToGrant) {
-                      ScenePacker.logType(
-                        moduleName,
-                        'error',
-                        true,
-                        document.name,
-                        item.title,
-                        game.i18n.format(
-                          'SCENE-PACKER.world-conversion.compendiums.invalid-no-matching-name',
-                          {
-                            name: itemGrant,
-                            type: `${item.type}Advancement`,
-                          }
-                        ),
-                      );
-                      continue;
-                    }
-
-                    const compendiumEntity = await this.findCompendiumEntity(
-                      itemGrant,
-                      itemToGrant.name,
-                      itemToGrant.type,
-                      this.getSearchPacksForType(itemToGrant.type)
-                    );
-                    if (!compendiumEntity) {
-                      ScenePacker.logType(
-                        moduleName,
-                        'warning',
-                        true,
-                        game.i18n.localize(
-                          'SCENE-PACKER.world-conversion.compendiums.invalid-not-found-console',
-                        ),
-                        document.name,
-                        item.title,
-                        `${item.type}Advancement`,
-                        itemToGrant,
-                      );
-                      continue;
-                    }
+            content = document?.system?.description?.value;
+            if (document.advancement) {
+              // D&D5e items have an advancement property that may contain links to other items
+              for (const item of Object.values(document.advancement.byId || {})) {
+                let itemGrantsChanged = false;
+                let itemGrants = foundry.utils.deepClone(item.configuration?.items || []);
+                for (let i = 0; i < itemGrants.length; i++) {
+                  const itemGrant = itemGrants[i];
+                  if (itemGrant.startsWith('Compendium.')) {
+                    continue;
+                  }
+                  const itemToGrant = ScenePacker.FindEntity(itemGrant);
+                  if (!itemToGrant) {
                     ScenePacker.logType(
                       moduleName,
-                      'info',
+                      'error',
                       true,
+                      document.name,
+                      item.title,
                       game.i18n.format(
-                        'SCENE-PACKER.world-conversion.compendiums.updating-reference-console',
+                        'SCENE-PACKER.world-conversion.compendiums.invalid-no-matching-name',
                         {
-                          pack: pack.collection,
-                          journalEntryId: entry._id,
+                          name: itemGrant,
                           type: `${item.type}Advancement`,
-                          oldRef: itemGrant,
-                          newRefPack: compendiumEntity.pack,
-                          newRef: compendiumEntity.uuid,
-                        },
+                        }
                       ),
                     );
-
-                    // Replace the reference
-                    itemGrants[i] = compendiumEntity.uuid;
-                    itemGrantsChanged = true;
+                    continue;
                   }
 
-                  if (itemGrantsChanged && !dryRun) {
-                    await document.updateAdvancement(item.id, {
-                      "configuration.items": itemGrants,
-                    });
+                  const compendiumEntity = await this.findCompendiumEntity(
+                    itemGrant,
+                    itemToGrant.name,
+                    itemToGrant.type,
+                    this.getSearchPacksForType(itemToGrant.type)
+                  );
+                  if (!compendiumEntity) {
+                    ScenePacker.logType(
+                      moduleName,
+                      'warning',
+                      true,
+                      game.i18n.localize(
+                        'SCENE-PACKER.world-conversion.compendiums.invalid-not-found-console',
+                      ),
+                      document.name,
+                      item.title,
+                      `${item.type}Advancement`,
+                      itemToGrant,
+                    );
+                    continue;
                   }
+                  ScenePacker.logType(
+                    moduleName,
+                    'info',
+                    true,
+                    game.i18n.format(
+                      'SCENE-PACKER.world-conversion.compendiums.updating-reference-console',
+                      {
+                        pack: pack.collection,
+                        journalEntryId: entry._id,
+                        type: `${item.type}Advancement`,
+                        oldRef: itemGrant,
+                        newRefPack: compendiumEntity.pack,
+                        newRef: compendiumEntity.uuid,
+                      },
+                    ),
+                  );
+
+                  // Replace the reference
+                  itemGrants[i] = compendiumEntity.uuid;
+                  itemGrantsChanged = true;
+                }
+
+                if (itemGrantsChanged && !dryRun) {
+                  await document.updateAdvancement(item.id, {
+                    "configuration.items": itemGrants,
+                  });
                 }
               }
-            } else {
-              content = document?.data?.data?.description?.value;
             }
             break;
           case 'RollTablePacks':
             // Rolltables don't have content like normal but instead have references to other results
-            const results = CONSTANTS.IsV10orNewer() ? document?.results : document?.data?.results;
+            const results = document?.results;
             for (const result of results || []) {
-              const resultId = CONSTANTS.IsV10orNewer() ? result?.documentId : result?.data?.resultId;
-              const collection = CONSTANTS.IsV10orNewer() ? result?.documentCollection : result?.data?.collection;
+              const resultId = result?.documentId;
+              const collection = result?.documentCollection;
               if (!resultId || !collection) {
                 // This result is not a reference to another entity
                 continue;
@@ -4999,7 +4936,7 @@ export default class ScenePacker {
                 // This result is already a reference to a compendium
                 continue;
               }
-              let existingName = CONSTANTS.IsV10orNewer() ? result?.text : result?.data?.text;
+              let existingName = result?.text;
               let existingEntry = game.collections.get(collection)?.get(resultId);
               if (!existingEntry && existingName) {
                 existingEntry = game.collections.get(collection)?.getName(existingName);
@@ -5089,11 +5026,7 @@ export default class ScenePacker {
                 break;
               case 'ItemPacks':
                 const update = {description: {value: newContent}};
-                if (CONSTANTS.IsV10orNewer()) {
-                  await document.update({system: update}, {pack: pack.collection});
-                } else {
-                  await document.update({data: update}, {pack: pack.collection});
-                }
+                await document.update({system: update}, {pack: pack.collection});
                 break;
             }
           }
@@ -5205,13 +5138,10 @@ export default class ScenePacker {
           // Skip any reference update that isn't a one to one replacement
           continue;
         }
-        const prefix = CONSTANTS.IsV10orNewer() ? '@UUID[' : '@Compendium[';
+        const prefix = '@UUID[';
         const newReference = change.newRef[0];
         if (!newReference.uuid) {
           newReference.uuid = `${newReference.pack}.${newReference.ref}`;
-        }
-        if (!CONSTANTS.IsV10orNewer() && newReference.uuid.startsWith('Compendium.')) {
-          newReference.uuid = newReference.uuid.replace('Compendium.', '');
         }
         ScenePacker.logType(
           moduleName,
@@ -5329,7 +5259,7 @@ export default class ScenePacker {
     let pageName;
     let embeddedType;
     let embeddedName;
-    if (CONSTANTS.IsV10orNewer() && type === 'JournalEntry' && oldRef.includes('.')) {
+    if (type === 'JournalEntry' && oldRef.includes('.')) {
       let pageType;
       let pageId;
       // Refers to a Journal Page, so we need to find the Journal Entry first
@@ -5348,7 +5278,7 @@ export default class ScenePacker {
           }
         }
       }
-    } else if (CONSTANTS.IsV10orNewer() && oldRef.includes('.')) {
+    } else if (oldRef.includes('.')) {
       // Refers to an embedded document
       let embeddedId;
       let parentId;
@@ -5414,14 +5344,14 @@ export default class ScenePacker {
           const entity = await p.getDocument(possibleMatch._id);
           let uuid = entity.uuid || undefined;
           if (entity) {
-            if (CONSTANTS.IsV10orNewer() && pageName) {
+            if (pageName) {
               // Original reference was to a page, so we need to find the page in the compendium entry
               let page = entity.pages?.find(p => p.name === pageName);
               if (page?.uuid) {
                 uuid = page.uuid;
               }
             }
-            if (CONSTANTS.IsV10orNewer() && embeddedType && embeddedName) {
+            if (embeddedType && embeddedName) {
               // Original reference was to an embedded document, so we need to find the embedded document in the compendium entry
               let embedded = entity.getEmbeddedCollection(embeddedType)?.find(e => e.name === embeddedName);
               if (embedded?.uuid) {
@@ -5513,8 +5443,7 @@ export default class ScenePacker {
     }
 
     let quickEncounter = {};
-    const journalData = CONSTANTS.IsV10orNewer() ? journal : journal.data;
-    const quickEncounterData = foundry.utils.getProperty(journalData, 'flags.quick-encounters.quickEncounter');
+    const quickEncounterData = foundry.utils.getProperty(journal, 'flags.quick-encounters.quickEncounter');
     if (quickEncounterData) {
       try {
         quickEncounter = JSON.parse(quickEncounterData);
@@ -5540,7 +5469,7 @@ export default class ScenePacker {
       return;
     }
 
-    const originalData = duplicate(quickEncounter);
+    const originalData = foundry.utils.duplicate(quickEncounter);
     const updates = [];
 
     // Update the journal reference
@@ -5694,32 +5623,35 @@ export default class ScenePacker {
       return;
     }
     let content = `<p>${game.i18n.localize('SCENE-PACKER.relink-prompt.intro')}</p>`;
-    content += '<select id="module-name">';
+    content += '<select name="module-name">';
     activeModules.forEach(m => {
       content += `<option value="${m}">${m}</option>`;
     });
     content += '</select>';
-    content += `<p><label>${game.i18n.localize('SCENE-PACKER.relink-prompt.make-changes')} <input type="checkbox" id="make-changes"></label></p>`;
+    content += `<p><label>${game.i18n.localize('SCENE-PACKER.relink-prompt.make-changes')} <input type="checkbox" name="make-changes"></label></p>`;
     content += `<p>${game.i18n.localize('SCENE-PACKER.relink-prompt.make-changes-info')}</p>`;
     content += '<p><hr></p>';
-    let d = new Dialog({
-      title: game.i18n.localize('SCENE-PACKER.relink-prompt.title'),
+    new DialogV2({
+      window: {title: 'SCENE-PACKER.relink-prompt.title'},
       content: content,
-      buttons: {
-        relink: {
-          icon: '<i class="fas fa-check"></i>',
-          label: game.i18n.localize('SCENE-PACKER.relink-prompt.relink'),
-          callback: async (html) => {
-            await ScenePacker.RelinkJournalEntries(html.find('#module-name')[0].value, {dryRun: !html.find('#make-changes')[0].checked});
+      buttons: [
+        {
+          action: 'relink',
+          icon: 'fas fa-check',
+          label: 'SCENE-PACKER.relink-prompt.relink',
+          default: true,
+          callback: (event, button) => {
+            const {elements} = button.form;
+            ScenePacker.RelinkJournalEntries(elements['module-name'].value, {dryRun: !elements['make-changes'].checked});
           },
         },
-        cancel: {
-          icon: '<i class="fas fa-times"></i>',
-          label: game.i18n.localize('SCENE-PACKER.relink-prompt.cancel'),
+        {
+          action: 'cancel',
+          icon: 'fas fa-times',
+          label: 'SCENE-PACKER.relink-prompt.cancel',
         },
-      },
-    });
-    d.render(true);
+      ],
+    }).render({force: true});
   }
 
   /**
@@ -5753,32 +5685,31 @@ export default class ScenePacker {
       }
 
       let content = `<p>${game.i18n.localize('SCENE-PACKER.instance-prompt.intro')}</p>`;
-      content += '<select id="module-name">';
+      content += '<select name="module-name">';
       modulesRegistered.forEach(m => {
         content += `<option value="${m}">${m}</option>`;
       });
       content += '</select>';
       content += '<p><hr></p>';
-      let d = new Dialog({
-        title: game.i18n.localize('SCENE-PACKER.instance-prompt.title'),
+      DialogV2.wait({
+        window: {title: 'SCENE-PACKER.instance-prompt.title'},
         content: content,
-        buttons: {
-          relink: {
-            icon: '<i class="fas fa-check"></i>',
-            label: game.i18n.localize('SCENE-PACKER.instance-prompt.select'),
-            callback: (html) => {
-              let moduleName = html.find('#module-name')[0].value;
-              return resolve(globalScenePacker.instances[moduleName]);
-            },
+        buttons: [
+          {
+            action: 'select',
+            icon: 'fas fa-check',
+            label: 'SCENE-PACKER.instance-prompt.select',
+            default: true,
+            callback: (event, button) => globalScenePacker.instances[button.form.elements['module-name'].value],
           },
-          cancel: {
-            icon: '<i class="fas fa-times"></i>',
-            label: game.i18n.localize('SCENE-PACKER.instance-prompt.cancel'),
-            callback: () => resolve(null),
+          {
+            action: 'cancel',
+            icon: 'fas fa-times',
+            label: 'SCENE-PACKER.instance-prompt.cancel',
           },
-        },
-      });
-      d.render(true);
+        ],
+        rejectClose: false,
+      }).then(result => resolve(result instanceof Object ? result : null));
     });
 
   }
@@ -6028,16 +5959,15 @@ Hooks.once('setup', () => {
     restricted: true,
   })
 
-  if (CONSTANTS.IsV10orNewer()) {
-    game.settings.registerMenu(CONSTANTS.MODULE_NAME, CONSTANTS.SETTING_CONVERT_TO_ADVENTURE_DOCUMENT, {
-      name: game.i18n.localize('SCENE-PACKER.adventure-converter.name'),
-      label: game.i18n.localize('SCENE-PACKER.adventure-converter.sitting-label'),
-      hint: game.i18n.localize('SCENE-PACKER.adventure-converter.setting-hint'),
-      icon: "fas fa-arrow-right-from-bracket",
-      type: AdventureConverter,
-      restricted: true,
-    })
-  }
+  game.settings.registerMenu(CONSTANTS.MODULE_NAME, CONSTANTS.SETTING_CONVERT_TO_ADVENTURE_DOCUMENT, {
+    name: game.i18n.localize('SCENE-PACKER.adventure-converter.name'),
+    label: game.i18n.localize('SCENE-PACKER.adventure-converter.sitting-label'),
+    hint: game.i18n.localize('SCENE-PACKER.adventure-converter.setting-hint'),
+    icon: "fas fa-arrow-right-from-bracket",
+    type: AdventureConverter,
+    restricted: true,
+  })
+
 
   game.settings.register(CONSTANTS.MODULE_NAME, CONSTANTS.SETTING_ASSET_TIMEOUT, {
     name: game.i18n.localize('SCENE-PACKER.exporter.timeout'),
@@ -6212,16 +6142,15 @@ Hooks.on('createJournalEntry', async function (j) {
  * Hook into tile creation to find Monk's Active Tiles data and update the references if needed.
  */
 Hooks.on('preCreateTile', async function (document) {
-  const data = CONSTANTS.IsV10orNewer() ? document : document.data;
-  const moduleName = foundry.utils.getProperty(data, 'flags.scene-packer.source-module');
+  const moduleName = foundry.utils.getProperty(document, 'flags.scene-packer.source-module');
   if (!moduleName) {
     return;
   }
-  const activeTileActions = foundry.utils.getProperty(data, 'flags.monks-active-tiles.actions') || [];
+  const activeTileActions = foundry.utils.getProperty(document, 'flags.monks-active-tiles.actions') || [];
   if (!activeTileActions.length) {
     return;
   }
-  const spTileData = foundry.utils.getProperty(data, 'flags.scene-packer.SPTileData') || [];
+  const spTileData = foundry.utils.getProperty(document, 'flags.scene-packer.SPTileData') || [];
   if (!spTileData.length) {
     return;
   }

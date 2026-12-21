@@ -1,0 +1,34 @@
+_id: IeiuU5QSNgwJygTL
+name: Relink compendium entries
+type: script
+author: PeG0c6MgW8W2NzFs
+img: icons/svg/book.svg
+scope: global
+command: |-
+  // This macro will let you choose your module and will check
+  // each Journal and Item in your module's compendium in an
+  // attempt to update the link to the equivalent compendium
+  // version.
+  //
+  // Asks you whether you want to operate in a "dry run" mode,
+  // where no changes are made. Check the Console for output.
+
+  ScenePacker.PromptRelinkJournalEntries()
+folder: null
+sort: 0
+flags:
+  core:
+    sourceId: Macro.1vPAJ3r886Km4CSi
+_stats:
+  coreVersion: '12.343'
+  systemId: null
+  systemVersion: null
+  createdTime: null
+  modifiedTime: null
+  lastModifiedBy: null
+  compendiumSource: null
+  duplicateSource: null
+ownership:
+  default: 0
+  PeG0c6MgW8W2NzFs: 3
+_key: '!macros!IeiuU5QSNgwJygTL'

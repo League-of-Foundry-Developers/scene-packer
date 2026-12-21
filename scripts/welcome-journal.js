@@ -16,8 +16,8 @@ export default class WelcomeJournal extends BaseJournalSheetRef {
     this.moduleName = options.moduleName || null;
     this.alreadyImported = (game.settings.get(this.moduleName, CONSTANTS.SETTING_PROMPTED) || '0.0.0') !== '0.0.0';
     this.totalCount = new Intl.NumberFormat().format(game.packs.filter(
-      (p) => (p.metadata.packageName || p.metadata.package) === this.moduleName,
-    ).reduce((a, currentValue) => a + (currentValue?.index?.size || currentValue?.index?.length || 0), 0));
+      (p) => p.metadata.packageName === this.moduleName,
+    ).reduce((a, currentValue) => a + (currentValue?.index?.size || 0), 0));
   }
 
   /** @inheritdoc */
@@ -33,7 +33,7 @@ export default class WelcomeJournal extends BaseJournalSheetRef {
   get title() {
     const journalTitle = super.title;
     const module = game.modules.get(this.moduleName);
-    const moduleTitle = module.title || module.data.title;
+    const moduleTitle = module.title;
     return `${moduleTitle} - ${journalTitle}`;
   }
 
@@ -66,7 +66,7 @@ export default class WelcomeJournal extends BaseJournalSheetRef {
         return;
       }
       const module = game.modules.get(this.moduleName);
-      const moduleVersion = (module?.version ?? module?.data?.version) || '0.0.0';
+      const moduleVersion = module?.version || '0.0.0';
 
       game.settings.set(this.moduleName, CONSTANTS.SETTING_PROMPTED, moduleVersion);
       if (e.target.classList.contains('sp-import-all')) {

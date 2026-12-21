@@ -1,0 +1,9 @@
+{
+  "name": "scene-packer",
+  "private": true,
+  "scripts": {
+    "fvtt": "npx --yes @foundryvtt/foundryvtt-cli@3.0.5 package --type Module --id scene-packer --yaml",
+    "pack": "npm run fvtt -- pack macros --in packs/_src/macros --out packs && npm run fvtt -- pack journals --in packs/_src/journals --out packs",
+    "unpack": "npm run fvtt -- unpack macros --in packs --out packs/_src/macros --clean --omitVolatile && npm run fvtt -- unpack journals --in packs --out packs/_src/journals --clean --omitVolatile"
+  }
+}

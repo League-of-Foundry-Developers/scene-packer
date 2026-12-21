@@ -2,13 +2,15 @@ import { CONSTANTS } from '../constants.js';
 import ExporterProgress from './exporter-progress.js';
 import { ExporterTemplate } from './exporter-template.js';
 
-export default class Exporter extends FormApplication {
-  constructor(object, options) {
-    super(object, options);
+const { ApplicationV2, DialogV2, HandlebarsApplicationMixin } = foundry.applications.api;
+const SearchFilterImpl = foundry.applications.ux?.SearchFilter ?? SearchFilter;
+const renderTemplate = foundry.applications.handlebars?.renderTemplate ?? globalThis.renderTemplate;
+
+export default class Exporter extends HandlebarsApplicationMixin(ApplicationV2) {
+  constructor(options = {}) {
+    super(options);
 
     // TODO Support updating an "existing" export in a nice way
-
-    this.supportsCards = !!CONFIG.Cards;
 
     this.Scene = this.initialize('Scene');
     this.Actor = this.initialize('Actor');
@@ -76,8 +78,8 @@ export default class Exporter extends FormApplication {
       return {key: e, label: e};
     });
 
-    this.hasSquareGrids = game.scenes.some(s => (s.grid?.type ?? s.data.gridType) === CONST.GRID_TYPES.SQUARE)
-    this.hasHexGrids = game.scenes.some(s => [CONST.GRID_TYPES.HEXODDR, CONST.GRID_TYPES.HEXEVENR, CONST.GRID_TYPES.HEXODDQ, CONST.GRID_TYPES.HEXEVENQ].includes(s.grid?.type ?? s.data.gridType))
+    this.hasSquareGrids = game.scenes.some(s => s.grid.type === CONST.GRID_TYPES.SQUARE)
+    this.hasHexGrids = game.scenes.some(s => [CONST.GRID_TYPES.HEXODDR, CONST.GRID_TYPES.HEXEVENR, CONST.GRID_TYPES.HEXODDQ, CONST.GRID_TYPES.HEXEVENQ].includes(s.grid.type))
   }
 
   initialize(type) {
@@ -213,72 +215,34 @@ export default class Exporter extends FormApplication {
     return tree;
   }
 
-  /** @inheritdoc */
-  static get defaultOptions() {
-    const filters = [
-      {
-        inputSelector: '#scene-packer-exporter-tab-scenes input[name="search"]',
-        contentSelector: '#scene-packer-exporter-tab-scenes .directory-list',
-      },
-      {
-        inputSelector: '#scene-packer-exporter-tab-actors input[name="search"]',
-        contentSelector: '#scene-packer-exporter-tab-actors .directory-list',
-      },
-      {
-        inputSelector: '#scene-packer-exporter-tab-items input[name="search"]',
-        contentSelector: '#scene-packer-exporter-tab-items .directory-list',
-      },
-      {
-        inputSelector: '#scene-packer-exporter-tab-journals input[name="search"]',
-        contentSelector: '#scene-packer-exporter-tab-journals .directory-list',
-      },
-      {
-        inputSelector: '#scene-packer-exporter-tab-tables input[name="search"]',
-        contentSelector: '#scene-packer-exporter-tab-tables .directory-list',
-      },
-      {
-        inputSelector: '#scene-packer-exporter-tab-playlists input[name="search"]',
-        contentSelector: '#scene-packer-exporter-tab-playlists .directory-list',
-      },
-      {
-        inputSelector: '#scene-packer-exporter-tab-macros input[name="search"]',
-        contentSelector: '#scene-packer-exporter-tab-macros .directory-list',
-      },
-    ];
+  /** @inheritDoc */
+  static DEFAULT_OPTIONS = {
+    id: 'scene-packer-exporter',
+    tag: 'form',
+    classes: ['scene-packer'],
+    window: { title: 'SCENE-PACKER.exporter.name', resizable: true },
+    position: { width: 700, height: 720 },
+    form: { handler: Exporter.#onSubmit },
+    actions: {
+      collapseAll: Exporter.prototype.collapseAll,
+      toggleAll: Exporter.prototype.toggleAll,
+      saveTemplate: Exporter.prototype._saveTemplate,
+      loadTemplate: Exporter.prototype._loadTemplate,
+      addPlayerLevel: Exporter.prototype._addPlayerLevel,
+    },
+  };
 
-    if (CONFIG.Cards) {
-      filters.push({
-        inputSelector: '#scene-packer-exporter-tab-cards input[name="search"]',
-        contentSelector: '#scene-packer-exporter-tab-cards .directory-list',
-      });
-    }
+  /** @inheritDoc */
+  static PARTS = {
+    form: { template: 'modules/scene-packer/templates/export-import/exporter.hbs', scrollable: ['ol.directory-list', '.tab[data-tab="options"]'] },
+  };
 
-    return foundry.utils.mergeObject(super.defaultOptions, {
-      title: game.i18n.localize('SCENE-PACKER.exporter.name'),
-      id: 'scene-packer-exporter',
-      template: 'modules/scene-packer/templates/export-import/exporter.hbs',
-      width: 700,
-      height: 720,
-      closeOnSubmit: false,
-      classes: ['scene-packer'],
-      scrollY: ['ol.directory-list'],
-      filters: filters,
-      tabs: [
-        {
-          navSelector: '.tabs',
-          contentSelector: '.content',
-          initial: 'options',
-        },
-      ],
-      dragDrop: [{ dropSelector: '#SP-export-welcomeJournal' }],
-    });
-  }
+  /** @inheritDoc */
+  tabGroups = { sections: 'options' };
 
-  /**
-   * @return {Object|Promise}
-   */
-  getData(options = {}) {
-    const worldData = CONSTANTS.IsV10orNewer() ? game.world : game.world.data;
+  /** @inheritDoc */
+  async _prepareContext() {
+    const worldData = game.world;
     return {
       scenes: this.Scene,
       actors: this.Actor,
@@ -286,7 +250,6 @@ export default class Exporter extends FormApplication {
       journals: this.JournalEntry,
       tables: this.RollTable,
       playlists: this.Playlist,
-      supportsCards: this.supportsCards,
       cards: this.Cards,
       macros: this.Macro,
       summary: game.i18n.format('SCENE-PACKER.exporter.selected-count', {count: 0}),
@@ -306,17 +269,11 @@ export default class Exporter extends FormApplication {
       adventureTagSuggestions: this.adventureTagSuggestions,
       hasSquareGrids: this.hasSquareGrids,
       hasHexGrids: this.hasHexGrids,
-      isV9: !CONSTANTS.IsV10orNewer(),
     };
   }
 
-  /** @inheritdoc */
-  async _updateObject(event, formData) {
-    if (event?.type === 'mcesave') {
-      // Hitting save on the editor triggers a form submit, which we don't want to process.
-      return;
-    }
-
+  static async #onSubmit(event, form, fd) {
+    const formData = fd.object;
     this._updateCounts();
 
     const invalid = [];
@@ -329,12 +286,12 @@ export default class Exporter extends FormApplication {
       invalid.push('email or discordId');
     }
     if (invalid.length) {
-      Dialog.prompt({
-        title: game.i18n.localize('SCENE-PACKER.exporter.invalid.title'),
+      DialogV2.prompt({
+        window: {title: 'SCENE-PACKER.exporter.invalid.title'},
         content: game.i18n.format('SCENE-PACKER.exporter.invalid.fields', {
           fields: `<li>${invalid.join('</li><li>')}</li>`,
         }),
-        callback: () => {},
+        rejectClose: false,
       });
       throw new Error(
         `You must specify values for the following fields: ${invalid.join(
@@ -343,7 +300,7 @@ export default class Exporter extends FormApplication {
       );
     }
 
-    const packageDescription = this.editors?.packageDescription?.mce?.getContent() || '';
+    const packageDescription = formData.packageDescription || '';
 
     const themes = Array.from(new Set(formData.themes.split(',').map(e => e.toLowerCase().trim()).filter(e => e)));
     game.settings.set(CONSTANTS.MODULE_NAME, CONSTANTS.SETTING_EXPORT_TO_MOULINETTE_THEMES, themes);
@@ -390,7 +347,7 @@ export default class Exporter extends FormApplication {
       packageCover: formData.packageCover,
       email: formData.email,
       discordId: formData.discordId,
-      selections: this.selected.get() || [],
+      selections: this.selected,
       exporterData: new ExporterData({
         packageName: formData.packageName,
         author: formData.author,
@@ -417,7 +374,8 @@ export default class Exporter extends FormApplication {
         allowCompleteImport: formData.allowCompleteImport === 'yes',
         version: formData.version,
       }),
-    }).render(true);
+    });
+    exporter.render({force: true});
     setTimeout((exporter) => {
       this.close();
       exporter.Process().then(({ dataZip } = response) => {
@@ -434,8 +392,7 @@ export default class Exporter extends FormApplication {
    * @private
    */
   _collectFormData() {
-    const form = this.element.find('form')[0];
-    const formData = new FormDataExtended(form).object;
+    const formData = new (foundry.applications.ux?.FormDataExtended ?? FormDataExtended)(this.element).object;
 
     let welcomeJournalName = '';
     if (formData.welcomeJournal) {
@@ -515,15 +472,9 @@ export default class Exporter extends FormApplication {
       }
     }
 
-    const tokenStyles = [];
-    this.element.find('input[name="tokenStyles"]:checked').each((i, el) => {
-      tokenStyles.push(el.value);
-    });
+    const tokenStyles = Array.from(this.element.querySelectorAll('input[name="tokenStyles"]:checked'), el => el.value);
 
-    const grid = [];
-    this.element.find('input[name="grid"]:checked').each((i, el) => {
-      grid.push(el.value);
-    });
+    const grid = Array.from(this.element.querySelectorAll('input[name="grid"]:checked'), el => el.value);
 
     const pregen = formData.pregen === 'yes';
 
@@ -544,7 +495,7 @@ export default class Exporter extends FormApplication {
 
     documentTypes.forEach(type => {
       selections[type] = [];
-      this.element.find(`input[data-type="${type}"]:checked`).each((i, el) => {
+      this.element.querySelectorAll(`input[data-type="${type}"]:checked`).forEach(el => {
         const id = el.value;
         const collection = CONFIG[type]?.collection?.instance;
         if (collection) {
@@ -564,7 +515,7 @@ export default class Exporter extends FormApplication {
     // looking it up inside the playlists. This lets a saved template carry the
     // exact sounds a package uses, so the playlist is trimmed on export.
     selections.PlaylistSound = [];
-    this.element.find('input[data-type="PlaylistSound"]:checked').each((i, el) => {
+    this.element.querySelectorAll('input[data-type="PlaylistSound"]:checked').forEach(el => {
       const id = el.value;
       let name = id;
       for (const playlist of game.playlists) {
@@ -581,7 +532,7 @@ export default class Exporter extends FormApplication {
       name: formData.packageName,
       author: formData.author,
       version: formData.version,
-      description: this.editors?.packageDescription?.mce?.getContent() || '',
+      description: formData.packageDescription || '',
       cover_image: formData.packageCover,
       external_link: formData.externalLink,
       email: formData.email,
@@ -676,12 +627,10 @@ export default class Exporter extends FormApplication {
       { missingItems }
     );
 
-    return Dialog.confirm({
-      title: game.i18n.localize('SCENE-PACKER.exporter.template.missing-title'),
+    return DialogV2.confirm({
+      window: {title: 'SCENE-PACKER.exporter.template.missing-title'},
       content: content,
-      yes: () => true,
-      no: () => false,
-      defaultYes: false
+      rejectClose: false,
     });
   }
 
@@ -690,89 +639,84 @@ export default class Exporter extends FormApplication {
    * @param {ExporterTemplate} template
    */
   async _applyTemplate(template) {
-    this.element.find('#SP-export-packageName').val(template.name || '');
-    this.element.find('#SP-export-author').val(template.author || '');
-    this.element.find('#SP-export-version').val(template.version || '');
-    this.element.find('#SP-export-packageCover').val(template.cover_image || '');
-    this.element.find('#SP-export-email').val(template.email || '');
-    this.element.find('#SP-export-discordId').val(template.discordId || '');
-    this.element.find('#SP-export-externalLink').val(template.external_link || '');
-    this.element.find('#SP-export-welcomeJournal').val(template.welcome_journal || '');
-    this.element.find('#SP-export-system').val(template.system || '');
-    this.element.find('#SP-export-adventureCategory').val(template.category || '');
-    this.element.find('#SP-export-duration').val(template.play_hours || '');
+    const html = this.element;
+    const setValue = (selector, value) => {
+      const el = html.querySelector(selector);
+      if (el) {
+        el.value = value;
+      }
+    };
+    const setChecked = (selector, checked) => html.querySelectorAll(selector).forEach(el => el.checked = checked);
 
-    if (this.editors?.packageDescription?.mce) {
-      this.editors.packageDescription.mce.setContent(template.description || '');
-    }
+    setValue('#SP-export-packageName', template.name || '');
+    setValue('#SP-export-author', template.author || '');
+    setValue('#SP-export-version', template.version || '');
+    setValue('#SP-export-packageCover', template.cover_image || '');
+    setValue('#SP-export-email', template.email || '');
+    setValue('#SP-export-discordId', template.discordId || '');
+    setValue('#SP-export-externalLink', template.external_link || '');
+    setValue('#SP-export-welcomeJournal', template.welcome_journal || '');
+    setValue('#SP-export-system', template.system || '');
+    setValue('#SP-export-adventureCategory', template.category || '');
+    setValue('#SP-export-duration', template.play_hours || '');
+
+    // An active editor ignores value changes, so replace it. Parsed from HTML because v12's
+    // HTMLProseMirrorElement.create sets the value after the constructor has read it.
+    const editor = html.querySelector('prose-mirror[name="packageDescription"]');
+    editor?.insertAdjacentHTML('afterend', `<prose-mirror id="SP-export-packageDescription" name="packageDescription" value="${Handlebars.escapeExpression(template.description || '')}"></prose-mirror>`);
+    editor?.remove();
 
     if (template.players) {
-      this.element.find('#SP-export-playersRecommended').val(template.players.recommended || '');
-      this.element.find('#SP-export-playersMin').val(template.players.min || '');
-      this.element.find('#SP-export-playersMax').val(template.players.max || '');
+      setValue('#SP-export-playersRecommended', template.players.recommended || '');
+      setValue('#SP-export-playersMin', template.players.min || '');
+      setValue('#SP-export-playersMax', template.players.max || '');
     }
 
-    const playerLevelsContainer = this.element.find('#SP-export-player-levels-add').parent();
-    playerLevelsContainer.find('.form-group').not(':first').remove();
+    const addButton = html.querySelector('#SP-export-player-levels-add');
+    const rows = addButton.parentElement.querySelectorAll(':scope > .form-group');
+    rows.forEach((row, i) => i && row.remove());
 
     if (template.player_levels && template.player_levels.length > 0) {
-      const firstRow = playerLevelsContainer.find('.form-group').first();
+      const firstRow = rows[0];
       const firstLevel = template.player_levels[0];
-      firstRow.find('input[name="playerLevelRecommended"]').val(firstLevel.recommended || '');
-      firstRow.find('input[name="playerLevelMin"]').val(firstLevel.min || '');
-      firstRow.find('input[name="playerLevelMax"]').val(firstLevel.max || '');
+      firstRow.querySelector('input[name="playerLevelRecommended"]').value = firstLevel.recommended || '';
+      firstRow.querySelector('input[name="playerLevelMin"]').value = firstLevel.min || '';
+      firstRow.querySelector('input[name="playerLevelMax"]').value = firstLevel.max || '';
 
       for (let i = 1; i < template.player_levels.length; i++) {
-        const level = template.player_levels[i];
-        const playerLevelContent = `<div class="form-group">
-                <input type="number" name="playerLevelRecommended" min="0" value="${level.recommended || ''}" placeholder="${game.i18n.localize('SCENE-PACKER.exporter.options.adventure-player-level-recommended-placeholder')}" autocomplete="off">
-                <input type="number" name="playerLevelMin" min="0" value="${level.min || ''}" placeholder="${game.i18n.localize('SCENE-PACKER.exporter.options.adventure-player-level-min-placeholder')}" autocomplete="off">
-                <input type="number" name="playerLevelMax" min="0" value="${level.max || ''}" placeholder="${game.i18n.localize('SCENE-PACKER.exporter.options.adventure-player-level-max-placeholder')}" autocomplete="off">
-                <span class="spacer"></span>
-              </div>`;
-        $(playerLevelContent).insertBefore(this.element.find('#SP-export-player-levels-add'));
+        this._addPlayerLevel(null, addButton, template.player_levels[i]);
       }
     }
 
-    this.element.find('input[name="grid"]').prop('checked', false);
+    setChecked('input[name="grid"]', false);
     if (template.grid && Array.isArray(template.grid)) {
       template.grid.forEach(gridType => {
-        this.element.find(`input[name="grid"][value="${gridType}"]`).prop('checked', true);
+        setChecked(`input[name="grid"][value="${gridType}"]`, true);
       });
     }
 
-    this.element.find('input[name="tokenStyles"]').prop('checked', false);
+    setChecked('input[name="tokenStyles"]', false);
     if (template.token_styles && Array.isArray(template.token_styles)) {
       template.token_styles.forEach(style => {
-        this.element.find(`input[name="tokenStyles"][value="${style}"]`).prop('checked', true);
+        setChecked(`input[name="tokenStyles"][value="${style}"]`, true);
       });
     }
 
-    if (template.pregen) {
-      this.element.find('#SP-export-pregen-yes').prop('checked', true);
-      this.element.find('#SP-export-pregen-no').prop('checked', false);
-    } else {
-      this.element.find('#SP-export-pregen-yes').prop('checked', false);
-      this.element.find('#SP-export-pregen-no').prop('checked', true);
-    }
+    setChecked('#SP-export-pregen-yes', !!template.pregen);
+    setChecked('#SP-export-pregen-no', !template.pregen);
 
-    if (template.allow_complete_import) {
-      this.element.find('#SP-export-allow-import-yes').prop('checked', true);
-      this.element.find('#SP-export-allow-import-no').prop('checked', false);
-    } else {
-      this.element.find('#SP-export-allow-import-yes').prop('checked', false);
-      this.element.find('#SP-export-allow-import-no').prop('checked', true);
-    }
+    setChecked('#SP-export-allow-import-yes', !!template.allow_complete_import);
+    setChecked('#SP-export-allow-import-no', !template.allow_complete_import);
 
     if (template.themes && Array.isArray(template.themes)) {
-      this.element.find('#SP-export-theme').val(template.themes.join(', '));
+      setValue('#SP-export-theme', template.themes.join(', '));
     }
 
     if (template.tags && Array.isArray(template.tags)) {
-      this.element.find('#SP-export-tags').val(template.tags.join(', '));
+      setValue('#SP-export-tags', template.tags.join(', '));
     }
 
-    this.element.find('div.tab:not([data-tab=options]) input[type="checkbox"]').prop('checked', false);
+    setChecked('div.tab:not([data-tab=options]) input[type="checkbox"]', false);
 
     if (template.selections) {
       const documentTypes = ['Scene', 'Actor', 'Item', 'JournalEntry', 'RollTable', 'Cards', 'Playlist', 'Macro', 'Folder'];
@@ -782,7 +726,7 @@ export default class Exporter extends FormApplication {
           template.selections[type].forEach(item => {
             const collection = CONFIG[type]?.collection?.instance;
             if (collection && collection.get(item.id)) {
-              this.element.find(`input[data-type="${type}"][value="${item.id}"]`).prop('checked', true);
+              setChecked(`input[data-type="${type}"][value="${item.id}"]`, true);
             }
           });
         }
@@ -794,83 +738,78 @@ export default class Exporter extends FormApplication {
       // sound checkbox if it exists in the rendered playlist tree.
       if (Array.isArray(template.selections.PlaylistSound)) {
         template.selections.PlaylistSound.forEach(item => {
-          this.element.find(`input[data-type="PlaylistSound"][value="${item.id}"]`).prop('checked', true);
+          setChecked(`input[data-type="PlaylistSound"][value="${item.id}"]`, true);
         });
       }
     }
 
-    let scenePackerExporter = $('#scene-packer-exporter');
-    this.selected = scenePackerExporter.find('div.tab:not([data-tab=options]) input[type="checkbox"]:checked');
-
     this._updateCounts();
   }
 
-  /** @inheritdoc */
-  activateListeners(html) {
-    super.activateListeners(html);
-    const directory = html.find('.directory-list');
-    const entries = directory.find('.directory-item');
-
-    html.find('.collapse-all').click(this.collapseAll.bind(this));
-    html.find('.toggle-all').click(this.toggleAll.bind(this));
-    directory.on('click', '.folder-header', this._toggleFolder.bind(this));
-    directory.on(
-      'click',
-      '.directory-item.entity',
-      this._onClickEntityName.bind(this)
-    );
-    directory.on(
-      'click',
-      "input[type='checkbox']",
-      this._onClickCheckbox.bind(this)
-    );
-
-    const themesInput = html.find('#SP-export-theme');
-    html.find('#SP-export-theme-suggestions').on('change', (event) => {
-      const themes = new Set(themesInput.val().split(',').map(e => e.trim()).filter(e => e));
-      const theme = event.target.value;
-      if (theme && !themes.has(theme)) {
-        themes.add(theme);
-        themesInput.val(Array.from(themes).join(', '));
-      }
-    });
-
-    const tagsInput = html.find('#SP-export-tags');
-    html.find('#SP-export-tags-suggestions').on('change', (event) => {
-      const tags = new Set(tagsInput.val().split(',').map(e => e.trim()).filter(e => e));
-      const tag = event.target.value;
-      if (tag && !tags.has(tag)) {
-        tags.add(tag);
-        tagsInput.val(Array.from(tags).join(', '));
-      }
-    });
-
-    html.find('#SP-export-player-levels-add').on('click', (event) => {
-      const playerLevelContent = `<div class="form-group">
-              <input type="number" name="playerLevelRecommended" min="0" value="" placeholder="${game.i18n.localize('SCENE-PACKER.exporter.options.adventure-player-level-recommended-placeholder')}" autocomplete="off">
-              <input type="number" name="playerLevelMin" min="0" value="" placeholder="${game.i18n.localize('SCENE-PACKER.exporter.options.adventure-player-level-min-placeholder')}" autocomplete="off">
-              <input type="number" name="playerLevelMax" min="0" value="" placeholder="${game.i18n.localize('SCENE-PACKER.exporter.options.adventure-player-level-max-placeholder')}" autocomplete="off">
+  /**
+   * Add a row of player level inputs before the add button.
+   * @param {Event|null} event
+   * @param {HTMLElement} target - The add button.
+   * @param {Object} [level] - Initial values.
+   */
+  _addPlayerLevel(event, target, level = {}) {
+    const placeholder = key => game.i18n.localize(`SCENE-PACKER.exporter.options.adventure-player-level-${key}-placeholder`);
+    target.insertAdjacentHTML('beforebegin', `<div class="form-group">
+              <input type="number" name="playerLevelRecommended" min="0" value="${level.recommended || ''}" placeholder="${placeholder('recommended')}" autocomplete="off">
+              <input type="number" name="playerLevelMin" min="0" value="${level.min || ''}" placeholder="${placeholder('min')}" autocomplete="off">
+              <input type="number" name="playerLevelMax" min="0" value="${level.max || ''}" placeholder="${placeholder('max')}" autocomplete="off">
               <span class="spacer"></span>
-            </div>`;
-      $(playerLevelContent).insertBefore($(event.target));
-    });
-
-    // Intersection Observer
-    for (const directoryElement of directory) {
-      const observer = new IntersectionObserver(
-        this._onLazyLoadImage.bind(this),
-        { root: directoryElement }
-      );
-      entries.each((i, li) => observer.observe(li));
-    }
-
-    html.find('button[name="close"]').click(this.close.bind(this));
-    html.find('.save-template').click(this._saveTemplate.bind(this));
-    html.find('.load-template').click(this._loadTemplate.bind(this));
+            </div>`);
   }
 
-  /** @inheritdoc */
+  /** @inheritDoc */
+  _onRender(context, options) {
+    super._onRender(context, options);
+    const html = this.element;
+    this.changeTab(this.tabGroups.sections, 'sections', {force: true, updatePosition: false});
+
+    for (const directory of html.querySelectorAll('.directory-list')) {
+      directory.addEventListener('click', event => {
+        const header = event.target.closest('.folder-header');
+        const checkbox = event.target.closest("input[type='checkbox']");
+        const entity = event.target.closest('.directory-item.entity');
+        if (checkbox) {
+          this._onClickCheckbox(event, checkbox);
+        } else if (header) {
+          this._toggleFolder(header);
+        } else if (entity) {
+          this._onClickEntityName(event, entity);
+        }
+      });
+
+      const observer = new IntersectionObserver(this._onLazyLoadImage.bind(this), {root: directory});
+      directory.querySelectorAll('.directory-item').forEach(li => observer.observe(li));
+
+      new SearchFilterImpl({
+        inputSelector: 'input[name="search"]',
+        contentSelector: '.directory-list',
+        callback: this._onSearchFilter.bind(this),
+      }).bind(directory.closest('.tab'));
+    }
+
+    const addSuggestion = (input, select) => select?.addEventListener('change', (event) => {
+      const values = new Set(input.value.split(',').map(e => e.trim()).filter(e => e));
+      const value = event.target.value;
+      if (value && !values.has(value)) {
+        values.add(value);
+        input.value = Array.from(values).join(', ');
+      }
+    });
+    addSuggestion(html.querySelector('#SP-export-theme'), html.querySelector('#SP-export-theme-suggestions'));
+    addSuggestion(html.querySelector('#SP-export-tags'), html.querySelector('#SP-export-tags-suggestions'));
+
+    const welcomeJournal = html.querySelector('#SP-export-welcomeJournal');
+    welcomeJournal?.addEventListener('dragover', event => event.preventDefault());
+    welcomeJournal?.addEventListener('drop', this._onDrop.bind(this));
+  }
+
   async _onDrop(event) {
+    event.preventDefault();
     let data;
     try {
       data = JSON.parse(event?.dataTransfer?.getData('text/plain'));
@@ -898,60 +837,63 @@ export default class Exporter extends FormApplication {
    * @param {Event} event   The originating click event
    * @protected
    */
-  _onClickCheckbox(event) {
+  _onClickCheckbox(event, element) {
     event.stopPropagation();
-    const element = event.currentTarget;
-    const isBeingTicked = $(element).prop('checked');
-    let $input = $(element).closest('li').find('input[type="checkbox"]');
-    $input.prop('checked', isBeingTicked);
+    const isBeingTicked = element.checked;
+    element.closest('li').querySelectorAll('input[type="checkbox"]').forEach(input => input.checked = isBeingTicked);
     if (isBeingTicked) {
-      $input.parents('.directory-item.folder').children('header').find('input[type="checkbox"]').prop('checked', isBeingTicked);
+      this._checkParentFolders(element);
     }
 
-    const playlistSounds = $(element).closest('ul.playlist-sounds');
-    if (playlistSounds.length) {
+    const playlistSounds = element.closest('ul.playlist-sounds');
+    if (playlistSounds) {
       // Allow playlist sounds to be individually selected within a playlist
-      const checkboxes = playlistSounds.find('input[type="checkbox"]');
-      const numChecked = checkboxes.filter(':checked').length;
+      const checkboxes = Array.from(playlistSounds.querySelectorAll('input[type="checkbox"]'));
+      const numChecked = checkboxes.filter(c => c.checked).length;
       const allChecked = checkboxes.length === numChecked;
-      if (numChecked > 0 && !allChecked) {
-        // Indeterminate state
-        playlistSounds.siblings('label').find('input[type="checkbox"]').prop('checked', false).prop('indeterminate', true);
-      } else if (allChecked) {
-        // All checked
-        playlistSounds.siblings('label').find('input[type="checkbox"]').prop('checked', true).prop('indeterminate', false);
-      } else {
-        // None checked
-        playlistSounds.siblings('label').find('input[type="checkbox"]').prop('checked', false).prop('indeterminate', false);
+      const playlist = playlistSounds.parentElement.querySelector(':scope > label input[type="checkbox"]');
+      if (playlist) {
+        playlist.checked = allChecked;
+        playlist.indeterminate = numChecked > 0 && !allChecked;
       }
     }
     this._updateCounts();
   }
 
   /**
+   * Tick the checkbox of every folder containing the element.
+   * @param {HTMLElement} element
+   */
+  _checkParentFolders(element) {
+    let folder = element.closest('.directory-item.folder');
+    while (folder) {
+      folder.querySelectorAll(':scope > header input[type="checkbox"]').forEach(input => input.checked = true);
+      folder = folder.parentElement.closest('.directory-item.folder');
+    }
+  }
+
+  /**
    * Handle clicking on an Entity name
    * @param {Event} event   The originating click event
+   * @param {HTMLElement} element   The clicked entity
    * @protected
    */
-  _onClickEntityName(event) {
+  _onClickEntityName(event, element) {
     if (event.target instanceof HTMLAnchorElement) {
       // Clicked a direct link
       return;
     }
 
-    const playlistSounds = $(event.target).closest('ul.playlist-sounds');
-    if (playlistSounds.length) {
+    if (event.target.closest('ul.playlist-sounds')) {
       // Bubble the event up to the individual checkbox
       return;
     }
 
     event.preventDefault();
-    const element = event.currentTarget;
-    const $input = $(element).find('input[type="checkbox"]');
-    const isBeingTicked = !$input.prop('checked');
-    $input.prop('checked', isBeingTicked);
-    if (isBeingTicked) {
-      $input.parents('.directory-item.folder').children('header').find('input[type="checkbox"]').prop('checked', isBeingTicked);
+    const input = element.querySelector('input[type="checkbox"]');
+    input.checked = !input.checked;
+    if (input.checked) {
+      this._checkParentFolders(input);
     }
     this._updateCounts();
   }
@@ -960,57 +902,55 @@ export default class Exporter extends FormApplication {
    * Updates the count of entities selected
    */
   _updateCounts() {
-    let scenePackerExporter = $('#scene-packer-exporter');
-    this.selected = scenePackerExporter.find('div.tab:not([data-tab=options]) input[type="checkbox"]:checked');
-    scenePackerExporter
-      .find('footer p.summary')
-      .text(
-        game.i18n.format('SCENE-PACKER.exporter.selected-count', {
-          count: this.selected.length,
-        })
-      );
+    this.selected = Array.from(this.element.querySelectorAll('div.tab:not([data-tab=options]) input[type="checkbox"]:checked'));
+    const summary = this.element.querySelector('footer p.summary');
+    if (summary) {
+      summary.textContent = game.i18n.format('SCENE-PACKER.exporter.selected-count', {
+        count: this.selected.length,
+      });
+    }
   }
 
   /**
    * Collapse all subfolders
    */
   collapseAll() {
-    this.element.find('li.folder').addClass('collapsed').removeClass('expanded');
+    this.element.querySelectorAll('li.folder').forEach(el => {
+      el.classList.add('collapsed');
+      el.classList.remove('expanded');
+    });
   }
 
   /**
    * Toggle all checkboxes on this tab
    * @param {MouseEvent} event    The originating click event
+   * @param {HTMLElement} target  The toggle control
    */
-  toggleAll(event) {
-    const container = $(event.currentTarget).closest('div.tab');
-    const $toggeler = container.find('.toggle-all');
-    $toggeler.data('state', !$toggeler.data('state'));
-    container
-      .find('input[type="checkbox"]')
-      .prop('checked', $toggeler.data('state'));
+  toggleAll(event, target) {
+    const container = target.closest('div.tab');
+    const state = target.dataset.state !== '1';
+    target.dataset.state = state ? '1' : '0';
+    container.querySelectorAll('input[type="checkbox"]').forEach(input => input.checked = state);
     this._updateCounts();
   }
 
   /**
    * Handle toggling the collapsed or expanded state of a folder
-   * @param {MouseEvent} event    The originating click event
+   * @param {HTMLElement} header    The clicked folder header
    */
-  _toggleFolder(event) {
-    let folder = $(event.currentTarget.parentElement);
-    let collapsed = folder.hasClass('collapsed');
-
-    // Expand
-    if (collapsed) {
-      folder.removeClass('collapsed').addClass('expanded');
-    } // Collapse
-    else {
-      folder.addClass('collapsed').removeClass('expanded');
-      folder.find('.folder').addClass('collapsed').removeClass('expanded');
+  _toggleFolder(header) {
+    const folder = header.parentElement;
+    if (folder.classList.contains('collapsed')) {
+      folder.classList.remove('collapsed');
+      folder.classList.add('expanded');
+    } else {
+      for (const el of [folder, ...folder.querySelectorAll('.folder')]) {
+        el.classList.add('collapsed');
+        el.classList.remove('expanded');
+      }
     }
   }
 
-  /** @inheritdoc */
   _onSearchFilter(event, query, rgx, html) {
     const isSearch = !!query;
     let entityIds = new Set();
@@ -1020,9 +960,9 @@ export default class Exporter extends FormApplication {
     if (isSearch && this[html.dataset.entity]) {
       // Match document names
       for (let d of this[html.dataset.entity].documents) {
-        if (rgx.test(SearchFilter.cleanQuery(d.name))) {
+        if (rgx.test(SearchFilterImpl.cleanQuery(d.name))) {
           entityIds.add(d.id);
-          const folderId = CONSTANTS.IsV10orNewer() ? d.folder?.id : d.data.folder;
+          const folderId = d.folder?.id;
           if (folderId) {
             folderIds.add(folderId);
           }
@@ -1035,16 +975,9 @@ export default class Exporter extends FormApplication {
           fids.has(f.id)
         );
         const pids = new Set();
-        if (CONSTANTS.IsV10orNewer()) {
-          const parentIDs = folders.filter((f) => f.ancestors?.length).map((f) => f.ancestors.map((a) => a.id)).flat();
-          if (parentIDs.length) {
-            pids.add(...parentIDs);
-          }
-        } else {
-          const parentIDs = folders.filter((f) => f.data.parent).map((f) => f.data.parent);
-          if (parentIDs.length) {
-            pids.add(...parentIDs);
-          }
+        const parentIDs = folders.filter((f) => f.ancestors?.length).map((f) => f.ancestors.map((a) => a.id)).flat();
+        if (parentIDs.length) {
+          pids.add(...parentIDs);
         }
         if (pids.size) {
           pids.forEach((p) => folderIds.add(p));

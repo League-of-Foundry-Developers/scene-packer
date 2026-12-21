@@ -1,0 +1,53 @@
+_id: Y8WpVXdzGXRv93gf
+name: Packing folder structures (Compendium Folders)
+folder: null
+sort: 0
+flags:
+  core:
+    sourceId: JournalEntry.xEff7vLf75ZEC00o
+  scene-packer:
+    sourceId: JournalEntry.xEff7vLf75ZEC00o
+pages:
+  - name: Packing folder structures (Compendium Folders)
+    type: text
+    title:
+      show: false
+      level: 1
+    text:
+      format: 1
+      content: "<p>Scene Packer will look for data embedded by the <a href=\"https://foundryvtt.com/packages/compendium-folders\" target=\"_blank\" rel=\"noopener\">Compendium Folders</a> module when it is importing entities. This means that you (as a content creator) can prepare a folder structure that makes sense for your adventure and have the end-user receive that same structure when they import via Scene Packer.</p>\n<p>\_</p>\n<p>An example folder structure:</p>\n<pre><code>My Cool Adventure\n│   Welcome and thanks\n│   Credits\n│   \n└───Handouts\n│   │   Approach\n│   │   Big Bad Boss Guy\n│\n└───Keyed Locations\n    │   01 - Entry\n    │   02 - Main hall\n    │   ...\n    │\n    └───Lair\n        │   a - Trap\n        │   b - Nest\n        │   ...</code></pre>\n<p>The end-user would then end up with this same folder structure when they import your adventure via Scene Packer.</p>\n<p>\_</p>\n<h2>How to pack</h2>\n<p>To utilise this feature, you simply need to use the \"Export Folder Structure\" functionality of the Compendium Folders module. Scene Packer will then read the data embedded within your compendium to re-create the intended folder structure.</p>\n<p>The end-user <em>does not</em> need to have the Compendium Folders module installed.</p>\n<p>\_</p>\n<p><strong>Note</strong>: automatic folder structure creation will only happen for entities imported by the Scene Packer module (such as linked Journals and Actors). It will not create folders for Scenes unless the end-user choose the \"Import All\" option presented when they first enable the module. Importing directly from the Compendium will not automatically create the folders.</p>"
+    _stats:
+      coreVersion: '12.343'
+      systemId: null
+      systemVersion: null
+      createdTime: null
+      modifiedTime: null
+      lastModifiedBy: null
+      compendiumSource: null
+      duplicateSource: null
+    _id: xB5pgXNj0gLfshzx
+    system: {}
+    image: {}
+    video:
+      controls: true
+      volume: 0.5
+    src: null
+    sort: 0
+    ownership:
+      default: -1
+    flags: {}
+    _key: '!journal.pages!Y8WpVXdzGXRv93gf.xB5pgXNj0gLfshzx'
+_stats:
+  coreVersion: '12.343'
+  systemId: null
+  systemVersion: null
+  createdTime: null
+  modifiedTime: null
+  lastModifiedBy: null
+  compendiumSource: null
+  duplicateSource: null
+ownership:
+  default: 0
+  FYKEkGQDWeedzh8v: 3
+_key: '!journal!Y8WpVXdzGXRv93gf'
+categories: []

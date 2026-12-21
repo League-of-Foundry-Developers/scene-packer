@@ -1,6 +1,5 @@
 import { AssetData } from './data.js';
 import AssetReport from '../asset-report.js';
-import { CONSTANTS } from '../constants.js';
 
 /**
  * Extract assets from the given actor
@@ -18,8 +17,7 @@ export async function ExtractActorAssets(actor) {
     return data;
   }
 
-  const actorData = CONSTANTS.IsV10orNewer() ? actor : actor.data;
-  if (actorData.img) {
+  if (actor.img) {
     await data.AddAsset({
       id: actor.id,
       key: 'img',
@@ -27,7 +25,7 @@ export async function ExtractActorAssets(actor) {
       parentType: actor.documentName,
       documentType: actor.documentName,
       location: AssetReport.Locations.ActorImage,
-      asset: actorData.img,
+      asset: actor.img,
     });
   }
 
@@ -43,7 +41,7 @@ export async function ExtractActorAssets(actor) {
       asset: prototypeTokenImage,
     });
   } else {
-    const tokenImage = actor.token?.img ?? actorData?.token?.img;
+    const tokenImage = actor.token?.img ?? actor?.token?.img;
     if (tokenImage) {
       await data.AddAsset({
         id: actor.id,
@@ -60,16 +58,15 @@ export async function ExtractActorAssets(actor) {
   const items = [];
   const effects = [];
 
-  if (actorData.items?.size) {
-    items.push(...Array.from(actorData.items.values()));
+  if (actor.items?.size) {
+    items.push(...Array.from(actor.items.values()));
   }
-  if (actorData.effects?.size) {
-    effects.push(...Array.from(actorData.effects.values()));
+  if (actor.effects?.size) {
+    effects.push(...Array.from(actor.effects.values()));
   }
 
   for (const item of items) {
-    const itemData = CONSTANTS.IsV10orNewer() ? item : item?.data;
-    const img = itemData?.img || item?.img;
+    const img = item?.img || item?.img;
     if (img) {
       await data.AddAsset({
         id: item.id,
@@ -84,8 +81,7 @@ export async function ExtractActorAssets(actor) {
   }
 
   for (const effect of effects) {
-    const effectData = CONSTANTS.IsV10orNewer() ? effect : effect?.data;
-    const img = effectData?.img;
+    const img = effect?.img;
     if (img) {
       await data.AddAsset({
         id: effect.id,
@@ -97,7 +93,7 @@ export async function ExtractActorAssets(actor) {
         asset: img,
       });
     }
-    const icon = effectData?.img || effectData?.icon;
+    const icon = effect?.img;
     if (icon) {
       await data.AddAsset({
         id: effect.id,
@@ -112,7 +108,7 @@ export async function ExtractActorAssets(actor) {
   }
 
   // Add token attacher assets
-  const tokenAttacherData = actorData.token?.flags['token-attacher']?.prototypeAttached;
+  const tokenAttacherData = actor.token?.flags['token-attacher']?.prototypeAttached;
   if (tokenAttacherData) {
     for (const tile of (tokenAttacherData.Tile || [])) {
       if (tile?.img) {
